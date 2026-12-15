@@ -5,7 +5,7 @@ import {
   isExpenseCategory,
   isIncomeCategory,
 } from '@/entities/finance/model/categories';
-import type { VoiceAccountOption } from '../types';
+import type { VoiceAccountOption, VoiceCategoryOption } from '../types';
 import { resolveFinanceAccountId } from './resolve-finance-account';
 
 export interface ParsedFinanceVoiceResult {
@@ -123,8 +123,28 @@ function normalizeAmount(value: unknown): number {
   return amount;
 }
 
-function normalizeCategory(value: unknown, type: TransactionType): FinanceCategoryKey {
+function matchProvidedCategory(
+  value: string,
+  type: TransactionType,
+  categories: VoiceCategoryOption[]
+): string | null {
+  const raw = value.trim().toLowerCase();
+  if (!raw) return null;
+  const match = categories.find((category) => {
+    if (category.type !== type) return false;
+    return category.key.toLowerCase() === raw || category.title.trim().toLowerCase() === raw;
+  });
+  return match?.key ?? null;
+}
+
+function normalizeCategory(
+  value: unknown,
+  type: TransactionType,
+  categories: VoiceCategoryOption[] = []
+): FinanceCategoryKey {
   const raw = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  const provided = matchProvidedCategory(raw, type, categories);
+  if (provided) return provided;
   const aliased = CATEGORY_ALIASES[raw] ?? (raw as FinanceCategoryKey);
 
   if (type === 'expense' && isExpenseCategory(aliased)) {
@@ -153,7 +173,8 @@ function normalizeDate(value: unknown): string | null {
 
 export function normalizeParsedFinance(
   raw: unknown,
-  accounts: VoiceAccountOption[] = []
+  accounts: VoiceAccountOption[] = [],
+  categories: VoiceCategoryOption[] = []
 ): ParsedFinanceVoiceResult {
   if (!raw || typeof raw !== 'object') {
     throw new Error('Invalid finance parse response');
@@ -162,7 +183,7 @@ export function normalizeParsedFinance(
   const data = raw as Record<string, unknown>;
   const type = normalizeTransactionType(data.type);
   const amount = normalizeAmount(data.amount);
-  const category = normalizeCategory(data.category, type);
+  const category = normalizeCategory(data.category, type, categories);
 
   const accountId = resolveFinanceAccountId(
     typeof data.accountId === 'string' ? data.accountId : null,

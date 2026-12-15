@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import { useFinanceCategories } from '@/features/finance/lib/use-finance-categories';
 import { isAuthenticatedUser } from '@/entities/user';
 import type { ParsedFinanceVoiceResult } from '@/shared/lib/voice/parsers/finance-parser';
 import { mapVoiceResultToFinanceDraft } from '@/features/finance/lib/map-voice-to-finance-draft';
@@ -15,6 +16,7 @@ import { toast } from 'react-toastify';
 export function FinanceVoiceButton() {
   const { profile } = useAccess();
   const { openTransactionFormFromVoice, financeAccounts } = useStore();
+  const { categories, appearance } = useFinanceCategories();
   const resolveErrorMessage = useVoiceErrorMessage();
   const isAuthenticated = isAuthenticatedUser(profile);
 
@@ -30,9 +32,22 @@ export function FinanceVoiceButton() {
     [financeAccounts]
   );
 
+  const voiceCategories = useMemo(
+    () =>
+      categories
+        .filter((category) => !category.archivedAt)
+        .map((category) => ({
+          key: category.key,
+          type: category.type,
+          title: appearance(category.key).label,
+        })),
+    [appearance, categories]
+  );
+
   const voice = useVoiceInput<ParsedFinanceVoiceResult>({
     entityType: 'finance',
     accounts: voiceAccounts,
+    categories: voiceCategories,
     onResult: (result) => {
       openTransactionFormFromVoice(mapVoiceResultToFinanceDraft(result.parsed));
     },

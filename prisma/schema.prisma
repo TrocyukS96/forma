@@ -64,6 +64,7 @@ model User {
   financeTransfers FinanceTransfer[]
   financePurposeChanges FinanceAccountPurposeChange[]
   financeCapitalGoals FinanceCapitalGoal[]
+  financeCategories FinanceCategory[]
   tables         CustomTable[]
   dailyTasks     DailyTask[]
   subscription   Subscription?
@@ -608,6 +609,28 @@ model FinanceCapitalGoal {
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+model FinanceCategory {
+  id              String    @id
+  userId          String
+  key             String
+  title           String
+  titleKey        String
+  titleOverridden Boolean   @default(true)
+  type            String
+  color           String
+  icon            String
+  systemKey       String?
+  archivedAt      DateTime?
+  sortOrder       Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@unique([userId, type, titleKey])
+  @@index([userId, type, archivedAt])
 }
 
 model ExchangeRateHistory {

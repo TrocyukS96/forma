@@ -48,3 +48,9 @@ export interface VoiceAccountOption {
   name: string;
   currency: string;
 }
+
+export interface VoiceCategoryOption {
+  key: string;
+  title: string;
+  type: 'expense' | 'income';
+}

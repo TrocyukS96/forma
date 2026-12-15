@@ -4,6 +4,7 @@ import {
   getFinanceTransactions,
 } from '@/shared/lib/finance/finance-service';
 import type { FinanceTransactionInput } from '@/entities/finance/model/types';
+import { jsonError } from '../route-helpers';
 import { NextResponse } from 'next/server';
 
 export async function GET() {
@@ -35,7 +36,6 @@ export async function POST(request: Request) {
     const result = await createFinanceTransaction(session.user.id, body);
     return NextResponse.json({ transaction: result.value, books: result.books }, { status: 201 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to create transaction';
-    return NextResponse.json({ error: message }, { status: 400 });
+    return jsonError(error, 'Failed to create transaction');
   }
 }

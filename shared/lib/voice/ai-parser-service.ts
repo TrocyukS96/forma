@@ -15,6 +15,7 @@ export interface ParseSpeechOptions {
   goals?: ParserContext['goals'];
   tags?: ParserContext['tags'];
   accounts?: ParserContext['accounts'];
+  categories?: ParserContext['categories'];
 }
 
 export async function parseSpeechToStructuredData<TParsed = unknown>({
@@ -25,6 +26,7 @@ export async function parseSpeechToStructuredData<TParsed = unknown>({
   goals,
   tags,
   accounts,
+  categories,
 }: ParseSpeechOptions): Promise<TParsed> {
   try {
     const { systemPrompt, normalize } = getParserConfig(entityType);
@@ -58,12 +60,22 @@ export async function parseSpeechToStructuredData<TParsed = unknown>({
       );
     }
 
+    if (categories?.length) {
+      userMessageParts.push(
+        'Available categories. Use an existing key. Do not invent a new category:',
+        ...categories.map(
+          (category) =>
+            `- key: "${category.key}", type: "${category.type}", title: "${category.title.replace(/"/g, '')}"`
+        )
+      );
+    }
+
     userMessageParts.push(`Transcript: ${transcript}`);
 
     const raw = await requestYandexGptJson(systemPrompt, userMessageParts.join('\n'));
 
     try {
-      const normalized = normalize(raw, { goals, tags, accounts }) as TParsed;
+      const normalized = normalize(raw, { goals, tags, accounts, categories }) as TParsed;
       logVoiceDebug('yandex-gpt-normalized', normalized);
       return normalized;
     } catch (error) {

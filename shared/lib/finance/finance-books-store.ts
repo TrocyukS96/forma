@@ -327,8 +327,16 @@ export function financeErrorStatus(error: unknown): { status: number; error: str
       'TRANSFER_NOT_FOUND',
       'TRANSACTION_NOT_FOUND',
       'GOAL_NOT_FOUND',
+      'CATEGORY_NOT_FOUND',
     ]);
-    return { status: missing.has(code) ? 404 : 400, error: code };
+    const conflict = new Set([
+      'CATEGORY_TITLE_TAKEN',
+      'CATEGORY_ARCHIVED',
+      'CATEGORY_PROTECTED',
+      'DUPLICATE_REQUEST',
+    ]);
+    const status = missing.has(code) ? 404 : conflict.has(code) ? 409 : 400;
+    return { status, error: code };
   }
   return {
     status: 400,

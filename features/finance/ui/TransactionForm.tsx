@@ -1,11 +1,13 @@
 'use client';
 
-import { getCategoriesByType } from '@/entities/finance/model/categories';
 import type {
-  FinanceCategoryKey,
   FinanceTransaction,
   TransactionType,
 } from '@/entities/finance/model/types';
+import { FinanceCategoryFormModal } from '@/features/finance/ui/FinanceCategoryFormModal';
+import { useFinanceCategories } from '@/features/finance/lib/use-finance-categories';
+import { financeErrorText } from '@/features/finance/lib/finance-error-text';
+import { selectableFinanceCategories } from '@/shared/lib/finance/finance-category-rules';
 import {
   buildTransactionFormValues,
   orderAccountsDefaultFirst,
@@ -45,7 +47,13 @@ export function TransactionForm({ type, transaction = null, onSuccess }: Transac
     addFinanceTransaction,
     updateFinanceTransaction,
   } = useStore();
-  const categories = getCategoriesByType(type);
+  const { categories: allCategories, appearance } = useFinanceCategories();
+  const [categoryFormOpen, setCategoryFormOpen] = useState(false);
+  const categories = selectableFinanceCategories(
+    allCategories,
+    type,
+    transaction?.category ?? null
+  );
   const selectableAccounts = financeAccounts.filter(
     (account) => isRegularAccount(account) || account.id === transaction?.accountId
   );
@@ -63,7 +71,7 @@ export function TransactionForm({ type, transaction = null, onSuccess }: Transac
     transaction?.accountId ?? initialValues.accountId
   );
   const [accountTouched, setAccountTouched] = useState(false);
-  const [category, setCategory] = useState<FinanceCategoryKey>(
+  const [category, setCategory] = useState(
     transaction?.category ?? initialValues.category
   );
   const [amount, setAmount] = useState(
@@ -79,6 +87,13 @@ export function TransactionForm({ type, transaction = null, onSuccess }: Transac
     if (isEditing || accountTouched || draftAccountId) return;
     if (defaultAccountId) setAccountId(defaultAccountId);
   }, [isEditing, accountTouched, draftAccountId, defaultAccountId]);
+
+  useEffect(() => {
+    const match = categories.find((item) => item.key === category);
+    if (match) return;
+    const fallback = categories.find((item) => !item.archivedAt);
+    if (fallback) setCategory(fallback.key);
+  }, [categories, category]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -111,7 +126,7 @@ export function TransactionForm({ type, transaction = null, onSuccess }: Transac
       }
       onSuccess?.();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('saveError'));
+      toast.error(financeErrorText(error, t));
     } finally {
       setLoading(false);
     }
@@ -143,9 +158,10 @@ export function TransactionForm({ type, transaction = null, onSuccess }: Transac
 
       <div className="space-y-2">
         <Label>{t('category')}</Label>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div className="grid max-h-64 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
           {categories.map((cat) => {
-            const Icon = cat.icon;
+            const view = appearance(cat.key);
+            const Icon = view.icon;
             const isSelected = category === cat.key;
             return (
               <button
@@ -160,15 +176,29 @@ export function TransactionForm({ type, transaction = null, onSuccess }: Transac
                 )}
               >
                 <div
-                  className={cn('flex h-9 w-9 items-center justify-center rounded-full', cat.bgColor)}
+                  className="flex h-9 w-9 items-center justify-center rounded-full"
+                  style={{ backgroundColor: `${view.color}24` }}
                 >
-                  <Icon size={18} style={{ color: cat.color }} />
+                  <Icon size={18} style={{ color: view.color }} />
                 </div>
-                <span className="text-center leading-tight">{t(`categories.${cat.key}`)}</span>
+                <span className="text-center leading-tight">
+                  {view.label}
+                  {view.archived ? ` · ${t('directories.archived')}` : ''}
+                </span>
               </button>
             );
           })}
         </div>
+        <Button type="button" variant="outline" size="sm" onClick={() => setCategoryFormOpen(true)}>
+          {t('directories.addInline')}
+        </Button>
+        <FinanceCategoryFormModal
+          open={categoryFormOpen}
+          defaultType={type}
+          lockType
+          onOpenChange={setCategoryFormOpen}
+          onSaved={(created) => setCategory(created.key)}
+        />
       </div>
 
       <div className="space-y-2">

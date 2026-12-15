@@ -5,6 +5,7 @@ import type {
   FinanceTransaction,
   FinanceTransactionInput,
 } from '@/entities/finance/model/types';
+import { prisma } from '@/shared/lib/db';
 import {
   archiveAccount,
   archiveGoal,
@@ -30,6 +31,7 @@ import {
   type LedgerResult,
   type TransferInput,
 } from './capital-ledger';
+import { validateFinanceTransactionCategory } from './finance-category-service';
 import { getFinanceBooks, runFinanceCommand } from './finance-books-store';
 
 export { getFinanceBooks };
@@ -89,6 +91,13 @@ export async function setFinanceAccountPurpose(
 }
 
 export async function createFinanceTransaction(userId: string, input: FinanceTransactionInput) {
+  if (input.type === 'income' || input.type === 'expense') {
+    await validateFinanceTransactionCategory(userId, {
+      categoryKey: input.category,
+      type: input.type,
+      mode: 'create',
+    });
+  }
   return run(userId, (books) => createRegularTransaction(books, input));
 }
 
@@ -97,6 +106,18 @@ export async function updateFinanceTransaction(
   transactionId: string,
   input: FinanceTransactionInput
 ) {
+  if (input.type === 'income' || input.type === 'expense') {
+    const existing = await prisma.financeTransaction.findFirst({
+      where: { id: transactionId, userId },
+      select: { category: true },
+    });
+    await validateFinanceTransactionCategory(userId, {
+      categoryKey: input.category,
+      type: input.type,
+      mode: 'update',
+      previousCategoryKey: existing?.category ?? null,
+    });
+  }
   return run(userId, (books) => updateRegularTransaction(books, transactionId, input));
 }
 
@@ -121,6 +142,13 @@ export async function deleteFinanceTransfer(userId: string, transferId: string) 
 }
 
 export async function createCapitalMovementRecord(userId: string, input: CapitalMovementInput) {
+  if (input.expenseCategory) {
+    await validateFinanceTransactionCategory(userId, {
+      categoryKey: input.expenseCategory,
+      type: 'expense',
+      mode: 'create',
+    });
+  }
   return run(userId, (books) => createCapitalMovement(books, input));
 }
 
@@ -129,6 +157,18 @@ export async function updateCapitalMovementRecord(
   transactionId: string,
   input: CapitalMovementInput
 ) {
+  if (input.expenseCategory) {
+    const existing = await prisma.financeTransaction.findFirst({
+      where: { id: transactionId, userId },
+      select: { expenseCategory: true },
+    });
+    await validateFinanceTransactionCategory(userId, {
+      categoryKey: input.expenseCategory,
+      type: 'expense',
+      mode: 'update',
+      previousCategoryKey: existing?.expenseCategory ?? null,
+    });
+  }
   return run(userId, (books) => updateCapitalMovement(books, transactionId, input));
 }
 

@@ -15,6 +15,7 @@ import type {
   TransferLeg,
 } from '@/entities/finance/model/types';
 import { blankLedgerFields } from './capital-ledger';
+import { normalizeStoredCategories } from './finance-category-rules';
 
 const PURPOSES = new Set<AccountPurpose>(['REGULAR', 'CAPITAL']);
 const CURRENCIES = new Set<FinanceCurrency>(['BYN', 'RUB', 'USD', 'CNY']);
@@ -199,5 +200,8 @@ export function normalizePersistedFinanceState(
     financeCapitalGoals: Array.isArray(state.financeCapitalGoals)
       ? (state.financeCapitalGoals as FinanceCapitalGoal[])
       : [],
+    financeCategories: normalizeStoredCategories(state.financeCategories),
+    financeCategoryOwnerId:
+      typeof state.financeCategoryOwnerId === 'string' ? state.financeCategoryOwnerId : null,
   };
 }

@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { FINANCE_CURRENCIES, getCategoriesByType } from '@/entities/finance/model/categories';
+import { FINANCE_CURRENCIES } from '@/entities/finance/model/categories';
+import { useFinanceCategories } from '@/features/finance/lib/use-finance-categories';
+import { selectableFinanceCategories } from '@/shared/lib/finance/finance-category-rules';
 import type {
   CapitalDepositSource,
   FinanceCapitalGoal,
@@ -48,6 +50,12 @@ export function CapitalMovementDialog({
   onTransfer?: () => void;
 }) {
   const t = useTranslations('finance');
+  const { categories, appearance } = useFinanceCategories();
+  const expenseCategories = selectableFinanceCategories(
+    categories,
+    'expense',
+    movement?.expenseCategory ?? null
+  );
   const { financeAccounts, addCapitalMovement, updateCapitalMovement } = useStore();
   const accounts = financeAccounts.filter(isCapitalAccount);
   const keyRef = useRef(movement?.idempotencyKey ?? crypto.randomUUID());
@@ -171,8 +179,10 @@ export function CapitalMovementDialog({
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">{t('capital.form.noExpense')}</SelectItem>
-                  {getCategoriesByType('expense').map((category) => (
-                    <SelectItem key={category.key} value={category.key}>{t(`categories.${category.key}`)}</SelectItem>
+                  {expenseCategories.map((category) => (
+                    <SelectItem key={category.key} value={category.key}>
+                      {appearance(category.key).label}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { VoiceGoalOption, VoiceTagOption, VoiceAccountOption } from './types';
+import type { VoiceGoalOption, VoiceTagOption, VoiceAccountOption, VoiceCategoryOption } from './types';
 
 export function parseGoalsFromFormData(value: FormDataEntryValue | null): VoiceGoalOption[] {
   if (typeof value !== 'string' || !value.trim()) {
@@ -91,6 +91,36 @@ export function parseAccountsFromFormData(
         currency: account.currency.trim(),
       }))
       .filter((account) => account.id && account.name && account.currency);
+  } catch {
+    return [];
+  }
+}
+
+export function parseCategoriesFromFormData(
+  value: FormDataEntryValue | null
+): VoiceCategoryOption[] {
+  if (typeof value !== 'string' || !value.trim()) return [];
+
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is VoiceCategoryOption =>
+          !!item &&
+          typeof item === 'object' &&
+          typeof (item as VoiceCategoryOption).key === 'string' &&
+          typeof (item as VoiceCategoryOption).title === 'string' &&
+          ((item as VoiceCategoryOption).type === 'expense' ||
+            (item as VoiceCategoryOption).type === 'income')
+      )
+      .map((category) => ({
+        key: category.key.trim(),
+        title: category.title.trim(),
+        type: category.type,
+      }))
+      .filter((category) => category.key && category.title)
+      .slice(0, 80);
   } catch {
     return [];
   }

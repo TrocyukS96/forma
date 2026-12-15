@@ -1,7 +1,7 @@
 'use client';
 
 import type { CategoryBreakdownItem } from '@/entities/finance/model/types';
-import { getCategoryDefinition } from '@/entities/finance/model/categories';
+import { useFinanceCategories } from '@/features/finance/lib/use-finance-categories';
 import { cn } from '@/shared/lib/utils';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
@@ -52,6 +52,7 @@ export function FinanceDonutChart({
   className,
 }: FinanceDonutChartProps) {
   const t = useTranslations('finance');
+  const { appearance } = useFinanceCategories();
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [pinnedIndex, setPinnedIndex] = useState<number | null>(null);
   const activeIndex = hoveredIndex ?? pinnedIndex;
@@ -64,18 +65,21 @@ export function FinanceDonutChart({
     return () => document.removeEventListener('pointerup', clear);
   }, [pinnedIndex]);
 
-  let cursor = 0;
-  const segments = data.map((item) => {
+  const segments = data.reduce<
+    Array<CategoryBreakdownItem & { color: string; start: number; sweep: number }>
+  >((items, item) => {
     const sweep = (item.percentage / 100) * 360;
-    const segment = {
-      ...item,
-      color: getCategoryDefinition(item.category).color,
-      start: cursor,
-      sweep,
-    };
-    cursor += sweep;
-    return segment;
-  });
+    const start = items.reduce((sum, segment) => sum + segment.sweep, 0);
+    return [
+      ...items,
+      {
+        ...item,
+        color: appearance(item.category).color,
+        start,
+        sweep,
+      },
+    ];
+  }, []);
 
   const active = activeIndex != null ? segments[activeIndex] : undefined;
   const formattedTotal = total.toLocaleString(undefined, {
@@ -90,7 +94,7 @@ export function FinanceDonutChart({
     : null;
 
   const canvas = SIZE + PAD * 2;
-  const ActiveIcon = active ? getCategoryDefinition(active.category).icon : null;
+  const ActiveIcon = active ? appearance(active.category).icon : null;
 
   return (
     <div className={cn('mx-auto flex w-full max-w-md flex-col items-center', className)}>
@@ -109,7 +113,7 @@ export function FinanceDonutChart({
             </span>
             <span className="min-w-0 text-left">
               <span className="block truncate text-sm font-medium leading-tight">
-                {t(`categories.${active.category}`)}
+                {appearance(active.category).label}
               </span>
               <span className="mt-0.5 block text-xs tabular-nums text-muted-foreground">
                 {active.percentage}%
@@ -151,7 +155,7 @@ export function FinanceDonutChart({
             const path = arcPath(SIZE / 2, SIZE / 2, RADIUS, gapped.start, gapped.sweep);
             const isActive = index === activeIndex;
             const dimmed = activeIndex != null && !isActive;
-            const label = t(`categories.${segment.category}`);
+            const label = appearance(segment.category).label;
 
             return (
               <g key={segment.category}>

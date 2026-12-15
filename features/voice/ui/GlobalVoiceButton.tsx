@@ -7,6 +7,7 @@ import { useStore } from '@/shared/store/store-config';
 import { cn } from '@/shared/lib/utils';
 import { useTranslations } from 'next-intl';
 import { toast } from 'react-toastify';
+import { useFinanceCategories } from '@/features/finance/lib/use-finance-categories';
 import { useGlobalVoiceInput } from '../hooks/use-global-voice-input';
 import { useVoiceErrorMessage } from '../hooks/use-voice-error-message';
 import {
@@ -48,6 +49,8 @@ export function GlobalVoiceButton({ className, variant = 'inline' }: GlobalVoice
     [journalTags]
   );
 
+  const { categories, appearance } = useFinanceCategories();
+
   const voiceAccounts = useMemo(
     () =>
       financeAccounts
@@ -60,10 +63,23 @@ export function GlobalVoiceButton({ className, variant = 'inline' }: GlobalVoice
     [financeAccounts]
   );
 
+  const voiceCategories = useMemo(
+    () =>
+      categories
+        .filter((category) => !category.archivedAt)
+        .map((category) => ({
+          key: category.key,
+          type: category.type,
+          title: appearance(category.key).label,
+        })),
+    [appearance, categories]
+  );
+
   const voice = useGlobalVoiceInput({
     goals: voiceGoals,
     tags: voiceTags,
     accounts: voiceAccounts,
+    categories: voiceCategories,
     onResult: (result) => {
       routeGlobalVoiceResult(result, {
         openTaskFormFromVoice,

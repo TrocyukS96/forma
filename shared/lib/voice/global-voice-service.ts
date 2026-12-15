@@ -15,6 +15,7 @@ export interface ParseGlobalVoiceCommandOptions {
   goals?: ParserContext['goals'];
   tags?: ParserContext['tags'];
   accounts?: ParserContext['accounts'];
+  categories?: ParserContext['categories'];
 }
 
 export interface GlobalVoiceCommandResult {
@@ -30,6 +31,7 @@ export async function parseGlobalVoiceCommand({
   goals,
   tags,
   accounts,
+  categories,
 }: ParseGlobalVoiceCommandOptions): Promise<GlobalVoiceCommandResult> {
   const entityType = await classifyVoiceEntityType(transcript, locale);
 
@@ -45,6 +47,7 @@ export async function parseGlobalVoiceCommand({
     goals,
     tags,
     accounts,
+    categories,
   });
 
   return {

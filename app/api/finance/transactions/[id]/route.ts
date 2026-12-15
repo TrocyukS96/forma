@@ -4,6 +4,7 @@ import {
   updateFinanceTransaction,
 } from '@/shared/lib/finance/finance-service';
 import type { FinanceTransactionInput } from '@/entities/finance/model/types';
+import { jsonError } from '../../route-helpers';
 import { NextResponse } from 'next/server';
 
 interface RouteContext {
@@ -24,8 +25,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     const result = await updateFinanceTransaction(session.user.id, id, body);
     return NextResponse.json({ transaction: result.value, books: result.books });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to update transaction';
-    return NextResponse.json({ error: message }, { status: 400 });
+    return jsonError(error, 'Failed to update transaction');
   }
 }
 

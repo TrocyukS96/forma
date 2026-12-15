@@ -6,6 +6,7 @@ import {
   type VoiceGoalOption,
   type VoiceTagOption,
   type VoiceAccountOption,
+  type VoiceCategoryOption,
 } from '@/entities/voice';
 import { useCallback, useState } from 'react';
 import { logVoiceDebug } from '@/shared/lib/voice/log-voice-debug';
@@ -17,6 +18,7 @@ interface UseGlobalSpeechToTextOptions {
   goals?: VoiceGoalOption[];
   tags?: VoiceTagOption[];
   accounts?: VoiceAccountOption[];
+  categories?: VoiceCategoryOption[];
   onSuccess: (result: GlobalVoiceCommandResult) => void;
   onError?: (error: unknown) => void;
 }
@@ -32,6 +34,7 @@ export function useGlobalSpeechToText({
   goals,
   tags,
   accounts,
+  categories,
   onSuccess,
   onError,
 }: UseGlobalSpeechToTextOptions): UseGlobalSpeechToTextReturn {
@@ -60,6 +63,7 @@ export function useGlobalSpeechToText({
           goals,
           tags,
           accounts,
+          categories,
         });
 
         logVoiceDebug('global-api-response', result);
@@ -72,7 +76,7 @@ export function useGlobalSpeechToText({
         setStatus('idle');
       }
     },
-    [accounts, goals, tags, locale, onError, onSuccess]
+    [accounts, categories, goals, tags, locale, onError, onSuccess]
   );
 
   return {

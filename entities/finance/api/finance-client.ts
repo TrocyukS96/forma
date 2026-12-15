@@ -1,3 +1,4 @@
+import type { FinanceCategoryRecord, FinanceCategoryWriteInput } from '@/entities/finance/model/finance-category';
 import type {
   FinanceAccount,
   FinanceAccountInput,
@@ -218,6 +219,47 @@ export async function celebrateFinanceGoalRequest(id: string): Promise<FinanceBo
   const response = await fetch(`/api/finance/capital/goals/${id}/celebrate`, { method: 'POST' });
   const payload = await parseResponse<{ books: FinanceBooks }>(response);
   return payload.books;
+}
+
+export async function createFinanceCategoryRequest(
+  input: FinanceCategoryWriteInput
+): Promise<FinanceCategoryRecord> {
+  const response = await fetch('/api/finance/categories', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const payload = await parseResponse<{ category: FinanceCategoryRecord }>(response);
+  return payload.category;
+}
+
+export async function updateFinanceCategoryRequest(
+  id: string,
+  input: FinanceCategoryWriteInput
+): Promise<FinanceCategoryRecord> {
+  const response = await fetch(`/api/finance/categories/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const payload = await parseResponse<{ category: FinanceCategoryRecord }>(response);
+  return payload.category;
+}
+
+export async function archiveFinanceCategoryRequest(id: string): Promise<FinanceCategoryRecord> {
+  const response = await fetch(`/api/finance/categories/${encodeURIComponent(id)}/archive`, {
+    method: 'POST',
+  });
+  const payload = await parseResponse<{ category: FinanceCategoryRecord }>(response);
+  return payload.category;
+}
+
+export async function restoreFinanceCategoryRequest(id: string): Promise<FinanceCategoryRecord> {
+  const response = await fetch(`/api/finance/categories/${encodeURIComponent(id)}/restore`, {
+    method: 'POST',
+  });
+  const payload = await parseResponse<{ category: FinanceCategoryRecord }>(response);
+  return payload.category;
 }
 
 export async function fetchHistoricalRates(from: string, to: string): Promise<HistoricalRateSeries> {

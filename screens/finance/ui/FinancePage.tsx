@@ -1,7 +1,8 @@
 'use client';
 
+import type { StoredFinanceCategory } from '@/entities/finance/model/finance-category';
 import type { FinanceBooks, FinanceTransaction, FinanceTransfer } from '@/entities/finance/model/types';
-import { CURRENCY_SYMBOLS, getCategoryDefinition } from '@/entities/finance/model/categories';
+import { CURRENCY_SYMBOLS } from '@/entities/finance/model/categories';
 import { convertCurrency } from '@/entities/finance/lib/currency-converter';
 import { useFinanceSync } from '@/features/finance/hooks/use-finance-sync';
 import { useExchangeRates } from '@/features/finance/hooks/use-exchange-rates';
@@ -12,6 +13,9 @@ import { AccountDeleteButton } from '@/features/finance/ui/AccountDeleteButton';
 import { AccountSettingsModal } from '@/features/finance/ui/AccountSettingsModal';
 import { useStoreHydrated } from '@/shared/hooks/use-store-hydrated';
 import { isRegularAccount } from '@/shared/lib/finance/capital-ledger';
+import { FinanceCategoriesPanel } from '@/features/finance/ui/categories/FinanceCategoriesPanel';
+import { useFinanceCategories } from '@/features/finance/lib/use-finance-categories';
+import { filterByCategoryKey } from '@/shared/lib/finance/finance-category-rules';
 import { CapitalTab } from '@/features/finance/ui/capital/CapitalTab';
 import { TransferDialog } from '@/features/finance/ui/capital/TransferDialog';
 import {
@@ -56,11 +60,13 @@ import { ru, enUS } from 'date-fns/locale';
 
 interface FinancePageProps {
   initialBooks?: FinanceBooks | null;
+  initialCategories?: StoredFinanceCategory[] | null;
 }
 
-export function FinancePage({ initialBooks = null }: FinancePageProps) {
+export function FinancePage({ initialBooks = null, initialCategories = null }: FinancePageProps) {
   const hydrated = useStoreHydrated();
-  useFinanceSync({ initialBooks });
+  useFinanceSync({ initialBooks, initialCategories });
+  const { categories, appearance } = useFinanceCategories();
   const { rates, loading: ratesLoading, error: ratesError } = useExchangeRates();
 
   const {
@@ -88,7 +94,8 @@ export function FinancePage({ initialBooks = null }: FinancePageProps) {
   const [referenceDate, setReferenceDate] = useState(new Date());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [tab, setTab] = useState<'overview' | 'capital'>('overview');
+  const [tab, setTab] = useState<'overview' | 'capital' | 'directories'>('overview');
+  const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [transfer, setTransfer] = useState<FinanceTransfer | null | false>(false);
 
   const regularAccounts = useMemo(
@@ -119,22 +126,38 @@ export function FinancePage({ initialBooks = null }: FinancePageProps) {
     [scopedTransactions, financePeriod, referenceDate]
   );
 
+  const filteredPeriodTransactions = useMemo(
+    () => filterByCategoryKey(periodTransactions, categoryFilter),
+    [periodTransactions, categoryFilter]
+  );
+
+  const categoryFilterOptions = useMemo(() => {
+    const keys = new Set<string>();
+    for (const category of categories) {
+      if (category.type === financeViewType && !category.archivedAt) keys.add(category.key);
+    }
+    for (const transaction of periodTransactions) {
+      if (transaction.type === financeViewType) keys.add(transaction.category);
+    }
+    return [...keys];
+  }, [categories, financeViewType, periodTransactions]);
+
   const breakdown = useMemo(() => {
     if (!rates) {
-      return getCategoryBreakdown(periodTransactions, financeViewType);
+      return getCategoryBreakdown(filteredPeriodTransactions, financeViewType);
     }
 
     const accountsForConversion = selectedAccount ? [selectedAccount] : regularAccounts;
 
     return getCategoryBreakdownConverted(
-      periodTransactions,
+      filteredPeriodTransactions,
       accountsForConversion,
       financeViewType,
       displayCurrency,
       rates
     );
   }, [
-    periodTransactions,
+    filteredPeriodTransactions,
     financeViewType,
     rates,
     selectedAccount,
@@ -207,8 +230,8 @@ export function FinancePage({ initialBooks = null }: FinancePageProps) {
   };
 
   const visibleTransactions = useMemo(
-    () => periodTransactions.filter((tx) => tx.type === financeViewType),
-    [periodTransactions, financeViewType]
+    () => filteredPeriodTransactions.filter((tx) => tx.type === financeViewType),
+    [filteredPeriodTransactions, financeViewType]
   );
 
   const hiddenOnOtherAccounts = useMemo(() => {
@@ -275,10 +298,13 @@ export function FinancePage({ initialBooks = null }: FinancePageProps) {
         options={[
           { value: 'overview', label: t('tabs.overview') },
           { value: 'capital', label: t('tabs.capital') },
+          { value: 'directories', label: t('tabs.directories') },
         ]}
       />
 
-      {tab === 'capital' ? (
+      {tab === 'directories' ? (
+        <FinanceCategoriesPanel />
+      ) : tab === 'capital' ? (
         <CapitalTab onOpenTransfer={(next) => setTransfer(next ?? null)} />
       ) : regularAccounts.length === 0 ? (
         <EmptyState title={t('noAccounts')} description={t('noAccountsDescription')}>
@@ -373,14 +399,36 @@ export function FinancePage({ initialBooks = null }: FinancePageProps) {
         </CardContent>
       </Card>
 
-      <SegmentedControl
-        options={[
-          { value: 'expense' as const, label: t('expenses') },
-          { value: 'income' as const, label: t('incomes') },
-        ]}
-        value={financeViewType}
-        onChange={setFinanceViewType}
-      />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <SegmentedControl
+          options={[
+            { value: 'expense' as const, label: t('expenses') },
+            { value: 'income' as const, label: t('incomes') },
+          ]}
+          value={financeViewType}
+          onChange={(value) => {
+            setFinanceViewType(value);
+            setCategoryFilter(null);
+          }}
+        />
+
+        <Select
+          value={categoryFilter ?? 'all'}
+          onValueChange={(value) => setCategoryFilter(value === 'all' ? null : value)}
+        >
+          <SelectTrigger className="w-full sm:w-64" aria-label={t('directories.filterCategory')}>
+            <SelectValue placeholder={t('directories.allCategories')} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t('directories.allCategories')}</SelectItem>
+            {categoryFilterOptions.map((key) => (
+              <SelectItem key={key} value={key}>
+                {appearance(key).label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
 
       <Card>
         <CardContent className="p-6">
@@ -472,8 +520,8 @@ export function FinancePage({ initialBooks = null }: FinancePageProps) {
           </h2>
           <ul className="space-y-2">
             {recentTransactions.map((tx) => {
-              const def = getCategoryDefinition(tx.category);
-              const Icon = def.icon;
+              const view = appearance(tx.category);
+              const Icon = view.icon;
               const isExpense = tx.type === 'expense';
               const { amount, symbol } = getTransactionDisplayAmount(tx);
               const account = financeAccounts.find((a) => a.id === tx.accountId);
@@ -484,15 +532,13 @@ export function FinancePage({ initialBooks = null }: FinancePageProps) {
                   className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3"
                 >
                   <div
-                    className={cn(
-                      'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
-                      def.bgColor
-                    )}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+                    style={{ backgroundColor: `${view.color}24` }}
                   >
-                    <Icon size={20} style={{ color: def.color }} />
+                    <Icon size={20} style={{ color: view.color }} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{t(`categories.${tx.category}`)}</p>
+                    <p className="truncate font-medium">{view.label}</p>
                     {tx.description && (
                       <p className="truncate text-sm text-muted-foreground">{tx.description}</p>
                     )}

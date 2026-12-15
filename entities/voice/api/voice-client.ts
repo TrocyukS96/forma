@@ -1,4 +1,4 @@
-import type { VoiceEntityType, VoiceGoalOption, VoiceProcessResult, VoiceTagOption, VoiceAccountOption } from '@/shared/lib/voice/types';
+import type { VoiceEntityType, VoiceGoalOption, VoiceProcessResult, VoiceTagOption, VoiceAccountOption, VoiceCategoryOption } from '@/shared/lib/voice/types';
 import { VoiceError } from '@/shared/lib/voice/types';
 
 export type { VoiceEntityType, VoiceProcessResult };
@@ -10,6 +10,7 @@ export interface VoiceProcessRequest {
   goals?: VoiceGoalOption[];
   tags?: VoiceTagOption[];
   accounts?: VoiceAccountOption[];
+  categories?: VoiceCategoryOption[];
 }
 
 export async function processVoiceInput<TParsed = unknown>({
@@ -19,6 +20,7 @@ export async function processVoiceInput<TParsed = unknown>({
   goals,
   tags,
   accounts,
+  categories,
 }: VoiceProcessRequest): Promise<VoiceProcessResult<TParsed>> {
   const formData = new FormData();
   formData.append('audio', audio, 'recording.webm');
@@ -34,6 +36,9 @@ export async function processVoiceInput<TParsed = unknown>({
   }
   if (accounts?.length) {
     formData.append('accounts', JSON.stringify(accounts));
+  }
+  if (categories?.length) {
+    formData.append('categories', JSON.stringify(categories));
   }
 
   let response: Response;

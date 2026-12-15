@@ -1,4 +1,4 @@
-export type { VoiceEntityType, VoiceGoalOption, VoiceTagOption, VoiceAccountOption, VoiceProcessResult, VoiceErrorCode, GlobalVoiceEntityType } from '@/shared/lib/voice/types';
+export type { VoiceEntityType, VoiceGoalOption, VoiceTagOption, VoiceAccountOption, VoiceCategoryOption, VoiceProcessResult, VoiceErrorCode, GlobalVoiceEntityType } from '@/shared/lib/voice/types';
 export type {
   ParsedTaskVoiceResult,
   ParsedGoalVoiceResult,

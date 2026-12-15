@@ -4,6 +4,7 @@ import {
   parseSpeechToStructuredData,
   parseTagsFromFormData,
   parseAccountsFromFormData,
+  parseCategoriesFromFormData,
   transcribeSpeech,
 } from '@/shared/lib/voice/server';
 import type { VoiceEntityType } from '@/shared/lib/voice/types';
@@ -64,6 +65,7 @@ export async function POST(request: Request) {
     const goals = parseGoalsFromFormData(formData.get('goals'));
     const tags = parseTagsFromFormData(formData.get('tags'));
     const accounts = parseAccountsFromFormData(formData.get('accounts'));
+    const categories = parseCategoriesFromFormData(formData.get('categories'));
 
     if (!(audio instanceof Blob)) {
       return NextResponse.json(
@@ -109,6 +111,7 @@ export async function POST(request: Request) {
       goals,
       tags,
       accounts,
+      categories,
     });
 
     logVoiceDebug('result', { transcript, parsed });

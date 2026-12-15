@@ -39,6 +39,7 @@ export interface ParserContext {
   goals?: VoiceGoalOption[];
   tags?: VoiceTagOption[];
   accounts?: import('../types').VoiceAccountOption[];
+  categories?: import('../types').VoiceCategoryOption[];
 }
 
 interface EntityParserConfig {
@@ -65,7 +66,8 @@ const PARSER_REGISTRY: Partial<Record<VoiceEntityType, EntityParserConfig>> = {
   },
   finance: {
     systemPrompt: FINANCE_PARSER_SYSTEM_PROMPT,
-    normalize: (raw, context) => normalizeParsedFinance(raw, context?.accounts ?? []),
+    normalize: (raw, context) =>
+      normalizeParsedFinance(raw, context?.accounts ?? [], context?.categories ?? []),
   },
 };
 

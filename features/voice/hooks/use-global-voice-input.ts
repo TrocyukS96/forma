@@ -11,6 +11,7 @@ interface UseGlobalVoiceInputOptions {
   goals?: Array<{ id: string; title: string }>;
   tags?: Array<{ id: string; name: string }>;
   accounts?: Array<{ id: string; name: string; currency: string }>;
+  categories?: Array<{ key: string; title: string; type: 'expense' | 'income' }>;
   onResult: (result: GlobalVoiceCommandResult) => void;
   onError?: (error: unknown) => void;
 }
@@ -32,6 +33,7 @@ export function useGlobalVoiceInput({
   goals,
   tags,
   accounts,
+  categories,
   onResult,
   onError,
 }: UseGlobalVoiceInputOptions): UseGlobalVoiceInputReturn {
@@ -58,6 +60,7 @@ export function useGlobalVoiceInput({
     goals,
     tags,
     accounts,
+    categories,
     onSuccess: (result) => {
       setIsOpen(false);
       onResult(result);

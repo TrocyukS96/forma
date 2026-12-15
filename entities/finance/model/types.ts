@@ -61,7 +61,10 @@ export type IncomeCategoryKey =
   | 'gift_income'
   | 'other_income';
 
-export type FinanceCategoryKey = ExpenseCategoryKey | IncomeCategoryKey;
+export type SystemFinanceCategoryKey = ExpenseCategoryKey | IncomeCategoryKey;
+
+/** Stable category id stored on transactions. System keys stay unchanged; custom keys are generated. */
+export type FinanceCategoryKey = string;
 
 export interface FinanceAccount {
   id: string;

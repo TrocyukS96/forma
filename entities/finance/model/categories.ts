@@ -59,7 +59,15 @@ const CATEGORY_MAP = new Map<FinanceCategoryKey, FinanceCategoryDefinition>(
 );
 
 export function getCategoryDefinition(key: FinanceCategoryKey): FinanceCategoryDefinition {
-  return CATEGORY_MAP.get(key) ?? EXPENSE_CATEGORIES[EXPENSE_CATEGORIES.length - 1];
+  return (
+    CATEGORY_MAP.get(key) ?? {
+      key,
+      type: 'expense',
+      icon: MoreHorizontal,
+      color: '#94a3b8',
+      bgColor: 'bg-slate-500/15',
+    }
+  );
 }
 
 export function getCategoriesByType(type: TransactionType): FinanceCategoryDefinition[] {

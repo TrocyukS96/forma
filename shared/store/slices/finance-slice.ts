@@ -1,3 +1,4 @@
+import type { FinanceCategoryRecord, FinanceCategoryWriteInput, StoredFinanceCategory } from '@/entities/finance/model/finance-category';
 import type {
   AccountPurpose,
   CategoryBreakdownItem,
@@ -17,10 +18,12 @@ import { convertCurrency } from '@/entities/finance/lib/currency-converter';
 import type { ExchangeRatesMap } from '@/shared/lib/finance/nbrb-exchange-service';
 import {
   archiveFinanceAccountRequest,
+  archiveFinanceCategoryRequest,
   archiveFinanceGoalRequest,
   celebrateFinanceGoalRequest,
   createCapitalMovementRequest,
   createFinanceAccountRequest,
+  createFinanceCategoryRequest,
   createFinanceGoalRequest,
   createFinanceTransactionRequest,
   createFinanceTransferRequest,
@@ -30,7 +33,9 @@ import {
   deleteFinanceTransferRequest,
   setDefaultFinanceAccountRequest,
   updateCapitalMovementRequest,
+  restoreFinanceCategoryRequest,
   updateFinanceAccountRequest,
+  updateFinanceCategoryRequest,
   updateFinanceGoalRequest,
   updateFinanceTransactionRequest,
   updateFinanceTransferRequest,
@@ -43,6 +48,7 @@ import {
   celebrateGoal,
   createAccount,
   createCapitalMovement,
+  createFinanceId,
   createGoal,
   createRegularTransaction,
   createTransfer,
@@ -64,6 +70,16 @@ import {
   type TransferInput,
 } from '@/shared/lib/finance/capital-ledger';
 import { normalizeBooks } from '@/shared/lib/finance/finance-books';
+import { FinanceRuleError } from '@/shared/lib/finance/finance-error';
+import {
+  applyArchiveCategory,
+  applyCreateCategory,
+  applyRestoreCategory,
+  applyUpdateCategory,
+  resolveFinanceCategories,
+  transactionCategoryError,
+  upsertStoredCategory,
+} from '@/shared/lib/finance/finance-category-rules';
 import { StateCreator } from 'zustand';
 import type { AppStore } from '../store-config';
 
@@ -73,6 +89,8 @@ export interface FinanceSlice {
   financeTransfers: FinanceTransfer[];
   financePurposeChanges: FinanceAccountPurposeChange[];
   financeCapitalGoals: FinanceCapitalGoal[];
+  financeCategories: StoredFinanceCategory[];
+  financeCategoryOwnerId: string | null;
   financeApiEnabled: boolean;
   selectedAccountId: string | null;
   financePeriod: FinancePeriod;
@@ -110,6 +128,11 @@ export interface FinanceSlice {
   archiveCapitalGoal: (id: string) => Promise<void>;
   deleteCapitalGoal: (id: string) => Promise<void>;
   celebrateCapitalGoal: (id: string) => Promise<void>;
+  replaceFinanceCategories: (categories: StoredFinanceCategory[], ownerId: string | null) => void;
+  createFinanceCategory: (input: FinanceCategoryWriteInput) => Promise<FinanceCategoryRecord>;
+  updateFinanceCategory: (id: string, input: FinanceCategoryWriteInput) => Promise<FinanceCategoryRecord>;
+  archiveFinanceCategory: (id: string) => Promise<FinanceCategoryRecord>;
+  restoreFinanceCategory: (id: string) => Promise<FinanceCategoryRecord>;
   openAccountForm: (purpose?: AccountPurpose) => void;
   openAccountFormForEdit: (id: string) => void;
   closeAccountForm: () => void;
@@ -125,6 +148,8 @@ export const createFinanceSlice: StateCreator<AppStore, [], [], FinanceSlice> = 
   financeTransfers: [],
   financePurposeChanges: [],
   financeCapitalGoals: [],
+  financeCategories: [],
+  financeCategoryOwnerId: null,
   financeApiEnabled: false,
   selectedAccountId: null,
   financePeriod: 'week',
@@ -186,12 +211,15 @@ export const createFinanceSlice: StateCreator<AppStore, [], [], FinanceSlice> = 
   },
 
   addFinanceTransaction: async (input) => {
+    assertTransactionCategory(get, input, 'create', null);
     await commitFinance(get, set, () => createFinanceTransactionRequest(input), (books) =>
       createRegularTransaction(books, input)
     );
   },
 
   updateFinanceTransaction: async (id, input) => {
+    const previous = get().financeTransactions.find((transaction) => transaction.id === id);
+    assertTransactionCategory(get, input, 'update', previous?.category ?? null);
     await commitFinance(get, set, () => updateFinanceTransactionRequest(id, input), (books) =>
       updateRegularTransaction(books, id, input)
     );
@@ -222,12 +250,15 @@ export const createFinanceSlice: StateCreator<AppStore, [], [], FinanceSlice> = 
   },
 
   addCapitalMovement: async (input) => {
+    assertExpenseCategory(get, input.expenseCategory, 'create', null);
     await commitFinance(get, set, () => createCapitalMovementRequest(input), (books) =>
       createCapitalMovement(books, input)
     );
   },
 
   updateCapitalMovement: async (id, input) => {
+    const previous = get().financeTransactions.find((transaction) => transaction.id === id);
+    assertExpenseCategory(get, input.expenseCategory, 'update', previous?.expenseCategory ?? null);
     await commitFinance(get, set, () => updateCapitalMovementRequest(id, input), (books) =>
       updateCapitalMovement(books, id, input)
     );
@@ -258,6 +289,53 @@ export const createFinanceSlice: StateCreator<AppStore, [], [], FinanceSlice> = 
   celebrateCapitalGoal: async (id) => {
     await commitFinance(get, set, () => celebrateFinanceGoalRequest(id), (books) =>
       celebrateGoal(books, id)
+    );
+  },
+
+  replaceFinanceCategories: (categories, ownerId) =>
+    set({ financeCategories: categories, financeCategoryOwnerId: ownerId }),
+
+  createFinanceCategory: async (input) => {
+    if (await shouldUseFinanceApi()) {
+      const category = await createFinanceCategoryRequest(input);
+      set((state) => ({ financeCategories: upsertStoredCategory(state.financeCategories, category) }));
+      return category;
+    }
+    return commitLocalCategory(get, set, (stored) =>
+      applyCreateCategory(stored, input, { id: createFinanceId(), now: new Date().toISOString() })
+    );
+  },
+
+  updateFinanceCategory: async (id, input) => {
+    if (await shouldUseFinanceApi()) {
+      const category = await updateFinanceCategoryRequest(id, input);
+      set((state) => ({ financeCategories: upsertStoredCategory(state.financeCategories, category) }));
+      return category;
+    }
+    return commitLocalCategory(get, set, (stored) =>
+      applyUpdateCategory(stored, id, input, { id: createFinanceId(), now: new Date().toISOString() })
+    );
+  },
+
+  archiveFinanceCategory: async (id) => {
+    if (await shouldUseFinanceApi()) {
+      const category = await archiveFinanceCategoryRequest(id);
+      set((state) => ({ financeCategories: upsertStoredCategory(state.financeCategories, category) }));
+      return category;
+    }
+    return commitLocalCategory(get, set, (stored) =>
+      applyArchiveCategory(stored, id, { id: createFinanceId(), now: new Date().toISOString() })
+    );
+  },
+
+  restoreFinanceCategory: async (id) => {
+    if (await shouldUseFinanceApi()) {
+      const category = await restoreFinanceCategoryRequest(id);
+      set((state) => ({ financeCategories: upsertStoredCategory(state.financeCategories, category) }));
+      return category;
+    }
+    return commitLocalCategory(get, set, (stored) =>
+      applyRestoreCategory(stored, id, { now: new Date().toISOString() })
     );
   },
 
@@ -306,6 +384,53 @@ export const createFinanceSlice: StateCreator<AppStore, [], [], FinanceSlice> = 
       transactionFormDraft: null,
     }),
 });
+
+function commitLocalCategory(
+  get: () => AppStore,
+  set: (partial: Partial<AppStore>) => void,
+  mutate: (stored: StoredFinanceCategory[]) => ReturnType<typeof applyCreateCategory>
+): FinanceCategoryRecord {
+  const result = mutate(get().financeCategories);
+  if (!result.ok) throw new FinanceRuleError(result.code);
+  set({ financeCategories: result.stored });
+  const resolved = resolveFinanceCategories(result.stored).find((category) => category.key === result.category.key);
+  if (!resolved) throw new FinanceRuleError('CATEGORY_NOT_FOUND');
+  return resolved;
+}
+
+function assertTransactionCategory(
+  get: () => AppStore,
+  input: FinanceTransactionInput,
+  mode: 'create' | 'update',
+  previousCategoryKey: string | null
+) {
+  if (input.type !== 'income' && input.type !== 'expense') return;
+  const code = transactionCategoryError({
+    categories: resolveFinanceCategories(get().financeCategories),
+    categoryKey: input.category,
+    type: input.type,
+    mode,
+    previousCategoryKey,
+  });
+  if (code) throw new FinanceRuleError(code);
+}
+
+function assertExpenseCategory(
+  get: () => AppStore,
+  categoryKey: string | null | undefined,
+  mode: 'create' | 'update',
+  previousCategoryKey: string | null
+) {
+  if (!categoryKey) return;
+  const code = transactionCategoryError({
+    categories: resolveFinanceCategories(get().financeCategories),
+    categoryKey,
+    type: 'expense',
+    mode,
+    previousCategoryKey,
+  });
+  if (code) throw new FinanceRuleError(code);
+}
 
 function booksFromState(state: FinanceSlice): FinanceBooks {
   return {

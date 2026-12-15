@@ -3,6 +3,7 @@ import type {
   VoiceGoalOption,
   VoiceTagOption,
   VoiceAccountOption,
+  VoiceCategoryOption,
 } from '@/shared/lib/voice/types';
 import type {
   ParsedFinanceVoiceResult,
@@ -32,6 +33,7 @@ export interface GlobalVoiceCommandRequest {
   goals?: VoiceGoalOption[];
   tags?: VoiceTagOption[];
   accounts?: VoiceAccountOption[];
+  categories?: VoiceCategoryOption[];
 }
 
 export async function processGlobalVoiceCommand({
@@ -40,6 +42,7 @@ export async function processGlobalVoiceCommand({
   goals,
   tags,
   accounts,
+  categories,
 }: GlobalVoiceCommandRequest): Promise<GlobalVoiceCommandResult> {
   const formData = new FormData();
   formData.append('audio', audio, 'recording.webm');
@@ -54,6 +57,9 @@ export async function processGlobalVoiceCommand({
   }
   if (accounts?.length) {
     formData.append('accounts', JSON.stringify(accounts));
+  }
+  if (categories?.length) {
+    formData.append('categories', JSON.stringify(categories));
   }
 
   let response: Response;

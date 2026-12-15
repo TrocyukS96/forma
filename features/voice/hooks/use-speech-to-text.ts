@@ -7,6 +7,7 @@ import {
   type VoiceProcessResult,
   type VoiceTagOption,
   type VoiceAccountOption,
+  type VoiceCategoryOption,
 } from '@/entities/voice';
 import { useCallback, useState } from 'react';
 import { logVoiceDebug } from '@/shared/lib/voice/log-voice-debug';
@@ -19,6 +20,7 @@ interface UseSpeechToTextOptions<TParsed> {
   goals?: VoiceGoalOption[];
   tags?: VoiceTagOption[];
   accounts?: VoiceAccountOption[];
+  categories?: VoiceCategoryOption[];
   onSuccess: (result: VoiceProcessResult<TParsed>) => void;
   onError?: (error: unknown) => void;
 }
@@ -35,6 +37,7 @@ export function useSpeechToText<TParsed>({
   goals,
   tags,
   accounts,
+  categories,
   onSuccess,
   onError,
 }: UseSpeechToTextOptions<TParsed>): UseSpeechToTextReturn {
@@ -64,6 +67,7 @@ export function useSpeechToText<TParsed>({
           goals,
           tags,
           accounts,
+          categories,
         });
         logVoiceDebug('api-response', result);
         setStatus('idle');
@@ -75,7 +79,7 @@ export function useSpeechToText<TParsed>({
         setStatus('idle');
       }
     },
-    [entityType, goals, tags, accounts, locale, onError, onSuccess]
+    [entityType, goals, tags, accounts, categories, locale, onError, onSuccess]
   );
 
   return {

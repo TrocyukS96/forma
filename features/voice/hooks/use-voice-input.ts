@@ -1,6 +1,6 @@
 'use client';
 
-import type { VoiceEntityType, VoiceGoalOption, VoiceProcessResult, VoiceTagOption, VoiceAccountOption } from '@/entities/voice';
+import type { VoiceEntityType, VoiceGoalOption, VoiceProcessResult, VoiceTagOption, VoiceAccountOption, VoiceCategoryOption } from '@/entities/voice';
 import { useLocale } from 'next-intl';
 import { useCallback, useMemo, useState } from 'react';
 import { useSpeechToText } from './use-speech-to-text';
@@ -12,6 +12,7 @@ interface UseVoiceInputOptions<TParsed> {
   goals?: VoiceGoalOption[];
   tags?: VoiceTagOption[];
   accounts?: VoiceAccountOption[];
+  categories?: VoiceCategoryOption[];
   onResult: (result: VoiceProcessResult<TParsed>) => void;
   onError?: (error: unknown) => void;
 }
@@ -34,6 +35,7 @@ export function useVoiceInput<TParsed>({
   goals,
   tags,
   accounts,
+  categories,
   onResult,
   onError,
 }: UseVoiceInputOptions<TParsed>): UseVoiceInputReturn {
@@ -61,6 +63,7 @@ export function useVoiceInput<TParsed>({
     goals,
     tags,
     accounts,
+    categories,
     onSuccess: (result) => {
       setIsOpen(false);
       onResult(result);

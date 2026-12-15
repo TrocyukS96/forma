@@ -7,6 +7,15 @@ import type {
 } from '@/entities/week-local-task/model/types';
 import { WEEK_LOCAL_STATUSES } from '@/entities/week-local-task/model/types';
 import { prisma } from '@/shared/lib/db';
+import {
+  getWeekDailyReviews,
+  prepareTrackedLocalWrite,
+  recordLayoutChanges,
+  recordLocalTaskChange,
+  resolveDailyReviewClock,
+  type DailyReviewClock,
+  type TrackedLocalTask,
+} from '@/shared/lib/planner/daily-review-service';
 import { mapColumn } from '@/shared/lib/planner/task-column-service';
 import {
   allowedPlacementTaskIds,
@@ -145,7 +154,25 @@ async function ownedWeek(userId: string, columnId: string, writable: boolean) {
   return column;
 }
 
-export async function getWeekBoard(userId: string, columnId: string) {
+function trackedLocal(row: {
+  id: string;
+  title: string;
+  priority: string;
+  status: string;
+  plannedDate: Date | null;
+}): TrackedLocalTask {
+  return {
+    id: row.id,
+    title: row.title,
+    priority: row.priority,
+    status: row.status,
+    plannedDate: row.plannedDate,
+  };
+}
+
+export async function getWeekBoard(userId: string, columnId: string, clockInput?: DailyReviewClock) {
+  const clock = resolveDailyReviewClock(clockInput);
+  const dailyReviews = await getWeekDailyReviews(userId, columnId, clock);
   const column = await ownedWeek(userId, columnId, false);
   const [localRows, placementRows, taskRows, columnRows] = await Promise.all([
     prisma.weekLocalTask.findMany({
@@ -177,6 +204,7 @@ export async function getWeekBoard(userId: string, columnId: string) {
       .filter((row) => allowed.has(row.taskId))
       .map(mapPlacement),
     tasks: taskRows.filter((task) => allowed.has(task.id)).map(mapBoardTask),
+    dailyReviews,
   };
 }
 
@@ -199,7 +227,8 @@ export async function createWeekLocalTask(
     status?: string;
     plannedDate?: string | null;
     sortOrder?: number;
-  }
+  },
+  clockInput?: DailyReviewClock
 ) {
   const column = await ownedWeek(userId, columnId, true);
   const title = input.title?.trim() ?? '';
@@ -217,19 +246,31 @@ export async function createWeekLocalTask(
     typeof input.sortOrder === 'number' && Number.isFinite(input.sortOrder)
       ? Math.max(0, Math.floor(input.sortOrder))
       : await nextSortOrder(userId, column.id, plannedDate);
+  const clock = resolveDailyReviewClock(clockInput);
+  await prepareTrackedLocalWrite(userId, column.id, [plannedDateToKey(plannedDate)], clock);
 
-  const row = await prisma.weekLocalTask.create({
-    data: {
+  const row = await prisma.$transaction(async (tx) => {
+    const created = await tx.weekLocalTask.create({
+      data: {
+        userId,
+        weekColumnId: column.id,
+        title,
+        description: input.description?.trim().slice(0, 4000) ?? '',
+        plannedDate,
+        priority: priorityOf(input.priority),
+        status: statusOf(input.status),
+        sortOrder,
+      },
+    });
+    await recordLocalTaskChange(tx, {
       userId,
       weekColumnId: column.id,
-      title,
-      description: input.description?.trim().slice(0, 4000) ?? '',
-      plannedDate,
-      priority: priorityOf(input.priority),
-      status: statusOf(input.status),
-      sortOrder,
-    },
-  });
+      before: null,
+      after: trackedLocal(created),
+      clock,
+    });
+    return created;
+  }, { timeout: 20_000 });
   return mapLocalTask(row);
 }
 
@@ -244,7 +285,8 @@ export async function updateWeekLocalTask(
     status?: string;
     plannedDate?: string | null;
     sortOrder?: number;
-  }
+  },
+  clockInput?: DailyReviewClock
 ) {
   await ownedWeek(userId, columnId, true);
   const existing = await prisma.weekLocalTask.findFirst({
@@ -281,21 +323,59 @@ export async function updateWeekLocalTask(
     data.sortOrder = Math.max(0, Math.floor(input.sortOrder));
   }
 
-  const row = await prisma.weekLocalTask.update({ where: { id: existing.id }, data });
+  const clock = resolveDailyReviewClock(clockInput);
+  const nextPlanned = input.plannedDate !== undefined ? plannedDateOf(input.plannedDate) : existing.plannedDate;
+  await prepareTrackedLocalWrite(
+    userId,
+    columnId,
+    [plannedDateToKey(existing.plannedDate), plannedDateToKey(nextPlanned)],
+    clock
+  );
+  const row = await prisma.$transaction(async (tx) => {
+    const updated = await tx.weekLocalTask.update({ where: { id: existing.id }, data });
+    await recordLocalTaskChange(tx, {
+      userId,
+      weekColumnId: columnId,
+      before: trackedLocal(existing),
+      after: trackedLocal(updated),
+      clock,
+    });
+    return updated;
+  }, { timeout: 20_000 });
   return mapLocalTask(row);
 }
 
-export async function deleteWeekLocalTask(userId: string, columnId: string, taskId: string) {
+export async function deleteWeekLocalTask(
+  userId: string,
+  columnId: string,
+  taskId: string,
+  clockInput?: DailyReviewClock
+) {
   await ownedWeek(userId, columnId, true);
   const existing = await prisma.weekLocalTask.findFirst({
     where: { id: taskId, userId, weekColumnId: columnId },
-    select: { id: true },
   });
   if (!existing) throw new WeekBoardError('Local task not found', 404);
-  await prisma.weekLocalTask.delete({ where: { id: existing.id } });
+  const clock = resolveDailyReviewClock(clockInput);
+  await prepareTrackedLocalWrite(userId, columnId, [plannedDateToKey(existing.plannedDate)], clock);
+  await prisma.$transaction(async (tx) => {
+    await recordLocalTaskChange(tx, {
+      userId,
+      weekColumnId: columnId,
+      before: trackedLocal(existing),
+      after: null,
+      clock,
+    });
+    await tx.weekLocalTask.delete({ where: { id: existing.id } });
+  }, { timeout: 20_000 });
 }
 
-export async function saveWeekLayout(userId: string, columnId: string, patch: WeekLayoutPatch) {
+export async function saveWeekLayout(
+  userId: string,
+  columnId: string,
+  patch: WeekLayoutPatch,
+  clockInput?: DailyReviewClock
+) {
   const column = await ownedWeek(userId, columnId, true);
   const [taskRows, columnRows] = await Promise.all([
     prisma.task.findMany({
@@ -309,16 +389,51 @@ export async function saveWeekLayout(userId: string, columnId: string, patch: We
   ]);
   const allowed = allowedPlacementTaskIds(taskRows, columnRows, column.id, userId);
   const localIds = patch.localTasks.map((item) => item.id);
-  const ownedLocal = new Set(
-    (
-      await prisma.weekLocalTask.findMany({
-        where: { userId, weekColumnId: column.id, id: { in: localIds } },
-        select: { id: true },
-      })
-    ).map((item) => item.id)
+  const placementIds = patch.placements.map((item) => item.taskId);
+  const [ownedLocals, existingPlacements] = await Promise.all([
+    prisma.weekLocalTask.findMany({
+      where: { userId, weekColumnId: column.id, id: { in: localIds } },
+    }),
+    prisma.weekTaskPlacement.findMany({
+      where: { userId, weekColumnId: column.id, taskId: { in: placementIds } },
+    }),
+  ]);
+  const ownedLocal = new Map(ownedLocals.map((item) => [item.id, item]));
+  const placementBefore = new Map(existingPlacements.map((item) => [item.taskId, plannedDateToKey(item.plannedDate)]));
+  const clock = resolveDailyReviewClock(clockInput);
+  const localChanges = patch.localTasks.flatMap((item) => {
+    const before = ownedLocal.get(item.id);
+    if (!before) return [];
+    return [{
+      ...trackedLocal(before),
+      fromDate: plannedDateToKey(before.plannedDate),
+      toDate: plannedDateToKey(plannedDateOf(item.plannedDate)),
+    }];
+  });
+  const placementChanges = patch.placements.flatMap((item) => {
+    if (!allowed.has(item.taskId)) return [];
+    return [{
+      taskId: item.taskId,
+      fromDate: placementBefore.get(item.taskId) ?? null,
+      toDate: plannedDateToKey(plannedDateOf(item.plannedDate)),
+    }];
+  });
+  await prepareTrackedLocalWrite(
+    userId,
+    column.id,
+    [...localChanges.flatMap((item) => [item.fromDate, item.toDate]), ...placementChanges.flatMap((item) => [item.fromDate, item.toDate])],
+    clock
   );
 
   await prisma.$transaction(async (tx) => {
+    await recordLayoutChanges(tx, {
+      userId,
+      weekColumnId: column.id,
+      clock,
+      locals: localChanges,
+      placements: placementChanges,
+    });
+
     for (const item of patch.localTasks) {
       if (!ownedLocal.has(item.id)) continue;
       await tx.weekLocalTask.update({
@@ -342,5 +457,5 @@ export async function saveWeekLayout(userId: string, columnId: string, patch: We
         update: data,
       });
     }
-  });
+  }, { timeout: 20_000 });
 }

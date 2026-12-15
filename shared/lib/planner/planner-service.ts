@@ -11,6 +11,13 @@ import {
 import { listProjectFolders } from '@/shared/lib/planner/project-folder-service';
 import { listProjects, listUserProjectNotes, refreshProjectProgress } from '@/shared/lib/planner/project-service';
 import {
+  ensurePlansTouchingGlobalTask,
+  recordGlobalTaskChange,
+  recordGlobalTaskRemoval,
+  resolveDailyReviewClock,
+  type DailyReviewClock,
+} from '@/shared/lib/planner/daily-review-service';
+import {
   listTaskColumns,
   ownedColumnId,
   ownedProjectId,
@@ -393,7 +400,12 @@ export async function createTask(userId: string, input: Task): Promise<Task> {
   return mapTask(row);
 }
 
-export async function updateTask(userId: string, taskId: string, input: Partial<Task>): Promise<Task> {
+export async function updateTask(
+  userId: string,
+  taskId: string,
+  input: Partial<Task>,
+  clockInput?: DailyReviewClock
+): Promise<Task> {
   const existing = await prisma.task.findFirst({ where: { id: taskId, userId } });
   if (!existing) {
     throw new Error('Task not found');
@@ -411,10 +423,24 @@ export async function updateTask(userId: string, taskId: string, input: Partial<
     throw new Error('Task is invalid');
   }
 
-  const row = await prisma.task.update({
-    where: { id: taskId },
-    data: buildTaskData(sanitized, relations.goalId, relations.projectId, relations.columnId),
-  });
+  const clock = resolveDailyReviewClock(clockInput);
+  await ensurePlansTouchingGlobalTask(userId, taskId, clock);
+  const row = await prisma.$transaction(async (tx) => {
+    const updated = await tx.task.update({
+      where: { id: taskId },
+      data: buildTaskData(sanitized, relations.goalId, relations.projectId, relations.columnId),
+    });
+    await recordGlobalTaskChange(tx, {
+      userId,
+      taskId,
+      clock,
+      completedBefore: existing.completed,
+      completedAfter: sanitized.completed,
+      titleBefore: existing.title,
+      titleAfter: sanitized.title,
+    });
+    return updated;
+  }, { timeout: 20_000 });
 
   const completedChanged = existing.completed !== sanitized.completed;
   const goalChanged = existing.goalId !== relations.goalId;
@@ -436,7 +462,7 @@ export async function updateTask(userId: string, taskId: string, input: Partial<
   return mapTask(row);
 }
 
-export async function deleteTask(userId: string, taskId: string): Promise<void> {
+export async function deleteTask(userId: string, taskId: string, clockInput?: DailyReviewClock): Promise<void> {
   const existing = await prisma.task.findFirst({
     where: { id: taskId, userId },
     select: { id: true, goalId: true, projectId: true },
@@ -446,7 +472,12 @@ export async function deleteTask(userId: string, taskId: string): Promise<void> 
     throw new Error('Task not found');
   }
 
-  await prisma.task.delete({ where: { id: taskId } });
+  const clock = resolveDailyReviewClock(clockInput);
+  await ensurePlansTouchingGlobalTask(userId, taskId, clock);
+  await prisma.$transaction(async (tx) => {
+    await recordGlobalTaskRemoval(tx, userId, taskId, clock);
+    await tx.task.delete({ where: { id: taskId } });
+  }, { timeout: 20_000 });
   await Promise.all([
     refreshGoalProgress(userId, existing.goalId),
     refreshProjectProgress(userId, existing.projectId),
@@ -544,6 +575,18 @@ export async function syncPlannerFromBrowser(userId: string, snapshot: PlannerSn
     }
   );
 
+  const remoteTasks = new Map(current.tasks.map((task) => [task.id, task]));
+  const reviewClock = resolveDailyReviewClock();
+  for (const task of plan.taskUpserts) {
+    const previous = remoteTasks.get(task.id);
+    if (!previous) continue;
+    if (previous.completed === Boolean(task.completed) && previous.title === task.title) continue;
+    await ensurePlansTouchingGlobalTask(userId, task.id, reviewClock);
+  }
+  for (const taskId of plan.taskDeletes) {
+    if (remoteTasks.has(taskId)) await ensurePlansTouchingGlobalTask(userId, taskId, reviewClock);
+  }
+
   await prisma.$transaction(
     async (tx) => {
       const goalIdMap = new Map<string, string>();
@@ -607,15 +650,30 @@ export async function syncPlannerFromBrowser(userId: string, snapshot: PlannerSn
 
         const data = buildTaskData(sanitized, goalId, projectId, columnId);
         const existing = await tx.task.findFirst({ where: { id, userId }, select: { id: true } });
+        const previous = remoteTasks.get(task.id) ?? remoteTasks.get(id);
 
         if (existing) {
           await tx.task.update({ where: { id }, data });
+          if (previous && (previous.completed !== sanitized.completed || previous.title !== sanitized.title)) {
+            await recordGlobalTaskChange(tx, {
+              userId,
+              taskId: id,
+              clock: reviewClock,
+              completedBefore: previous.completed,
+              completedAfter: sanitized.completed,
+              titleBefore: previous.title,
+              titleAfter: sanitized.title,
+            });
+          }
         } else {
           await tx.task.create({ data: { id, userId, ...data } });
         }
       }
 
       if (plan.taskDeletes.length > 0) {
+        for (const taskId of plan.taskDeletes) {
+          if (remoteTasks.has(taskId)) await recordGlobalTaskRemoval(tx, userId, taskId, reviewClock);
+        }
         await tx.task.deleteMany({ where: { userId, id: { in: plan.taskDeletes } } });
       }
 
@@ -641,7 +699,6 @@ export async function syncPlannerFromBrowser(userId: string, snapshot: PlannerSn
     { timeout: 20000 }
   );
 
-  const remoteTasks = new Map(current.tasks.map((task) => [task.id, task]));
   const touchedGoalIds = new Set<string>();
 
   for (const task of plan.taskUpserts) {

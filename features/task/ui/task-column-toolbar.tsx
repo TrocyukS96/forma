@@ -84,6 +84,7 @@ export function TaskColumnToolbar() {
             size="sm"
             className="rounded-r-none"
             disabled={busy}
+            aria-busy={busy}
             onClick={() => void run(() => createWeekColumn(useStore.getState).then(() => undefined))}
           >
             <CalendarPlus className="h-4 w-4" />

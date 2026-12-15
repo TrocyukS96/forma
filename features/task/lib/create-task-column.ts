@@ -5,12 +5,24 @@ import {
 } from '@/entities/task-column/api/task-column-client';
 import type { TaskColumn } from '@/entities/task-column/model/types';
 import { isPlannerApiEnabled } from '@/entities/planner/lib/resolve-planner-api';
+import { browserTimeZone, calendarDateOfInstant } from '@/shared/lib/planner/calendar-date';
 import {
   computeNextWeekRange,
   findOverlappingWeek,
-  formatWeekTitle,
+  formatWeekTitleFromCalendar,
 } from '@/shared/lib/planner/week-column-range';
 import type { AppStore } from '@/shared/store/store-config';
+
+let weekCreateTail: Promise<void> = Promise.resolve();
+
+function enqueueWeekCreate<T>(action: () => Promise<T>): Promise<T> {
+  const run = weekCreateTail.then(action, action);
+  weekCreateTail = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
 
 async function publishColumn(getState: () => AppStore, saved: TaskColumn): Promise<TaskColumn> {
   try {
@@ -27,29 +39,52 @@ async function publishColumn(getState: () => AppStore, saved: TaskColumn): Promi
   return getState().taskColumns.find((column) => column.id === saved.id) ?? saved;
 }
 
-export async function createWeekColumn(
+export function createWeekColumn(
   getState: () => AppStore,
-  input?: { dateFrom: string; dateTo: string }
+  input?: { dateFrom?: string; dateTo?: string; now?: Date; timeZone?: string }
 ): Promise<TaskColumn> {
+  return enqueueWeekCreate(() => createWeekColumnNow(getState, input));
+}
+
+async function createWeekColumnNow(
+  getState: () => AppStore,
+  input?: { dateFrom?: string; dateTo?: string; now?: Date; timeZone?: string }
+): Promise<TaskColumn> {
+  const timeZone = input?.timeZone?.trim() || browserTimeZone();
+  const now = input?.now ?? new Date();
+  const hasCustomRange = Boolean(input?.dateFrom || input?.dateTo);
+
+  if (!hasCustomRange && isPlannerApiEnabled()) {
+    const today = calendarDateOfInstant(now, timeZone);
+    if (!today) throw new Error('INVALID_RANGE');
+    const saved = await createNextWeekColumnRequest({ timeZone, today });
+    return publishColumn(getState, saved);
+  }
+
   const columns = getState().taskColumns;
-  const range = input
-    ? { dateFrom: new Date(input.dateFrom), dateTo: new Date(input.dateTo) }
-    : computeNextWeekRange(columns);
+  const range =
+    input?.dateFrom && input?.dateTo
+      ? { dateFrom: new Date(input.dateFrom), dateTo: new Date(input.dateTo) }
+      : computeNextWeekRange(columns, { now, timeZone });
 
   if (
+    !input?.dateFrom !== !input?.dateTo ||
     Number.isNaN(range.dateFrom.getTime()) ||
     Number.isNaN(range.dateTo.getTime()) ||
     range.dateFrom > range.dateTo
   ) {
     throw new Error('INVALID_RANGE');
   }
-  if (findOverlappingWeek(columns, range.dateFrom, range.dateTo)) {
+  if (findOverlappingWeek(columns, range.dateFrom, range.dateTo, undefined, timeZone)) {
     throw new Error('WEEK_RANGE_OVERLAP');
   }
 
+  const fromIso = calendarDateOfInstant(range.dateFrom, timeZone);
+  const toIso = calendarDateOfInstant(range.dateTo, timeZone);
+  if (!fromIso || !toIso) throw new Error('INVALID_RANGE');
   const dateFrom = input?.dateFrom ?? range.dateFrom.toISOString();
   const dateTo = input?.dateTo ?? range.dateTo.toISOString();
-  const title = formatWeekTitle(range.dateFrom, range.dateTo);
+  const title = formatWeekTitleFromCalendar(fromIso, toIso);
 
   if (!isPlannerApiEnabled()) {
     const created = getState().addTaskColumn(title, 'week', dateFrom, dateTo);
@@ -57,10 +92,7 @@ export async function createWeekColumn(
     return created;
   }
 
-  const saved = input
-    ? await createTaskColumnRequest({ title, kind: 'week', dateFrom, dateTo })
-    : await createNextWeekColumnRequest({ title, dateFrom, dateTo });
-
+  const saved = await createTaskColumnRequest({ title, kind: 'week', dateFrom, dateTo });
   return publishColumn(getState, saved);
 }
 

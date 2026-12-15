@@ -27,10 +27,13 @@ export async function POST(
     status?: string;
     plannedDate?: string | null;
     sortOrder?: number;
+    timeZone?: unknown;
   };
 
   try {
-    const task = await createWeekLocalTask(userId, id, body);
+    const task = await createWeekLocalTask(userId, id, body, {
+      timeZone: typeof body.timeZone === 'string' ? body.timeZone : undefined,
+    });
     return NextResponse.json({ task }, { status: 201 });
   } catch (error) {
     return weekError(error, 'Failed to create local task');

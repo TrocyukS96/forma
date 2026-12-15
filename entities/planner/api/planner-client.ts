@@ -1,5 +1,6 @@
 import type { Goal } from '@/entities/goal/model/types';
 import type { Task } from '@/entities/task/model/types';
+import { browserTimeZone } from '@/shared/lib/planner/calendar-date';
 import type { PlannerData, PlannerOutboxItem, PlannerSnapshot } from '@/shared/lib/planner/planner-merge';
 
 export class PlannerApiError extends Error {
@@ -85,14 +86,16 @@ export async function updateTaskRequest(id: string, task: Partial<Task>): Promis
   const response = await fetch(`/api/tasks/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(serializeTask(task)),
+    body: JSON.stringify({ ...serializeTask(task), timeZone: browserTimeZone() }),
   });
   const payload = await parseResponse<{ task: Task }>(response);
   return payload.task;
 }
 
 export async function deleteTaskRequest(id: string): Promise<void> {
-  const response = await fetch(`/api/tasks/${id}`, { method: 'DELETE' });
+  const response = await fetch(`/api/tasks/${id}?timeZone=${encodeURIComponent(browserTimeZone())}`, {
+    method: 'DELETE',
+  });
   if (response.status === 404) return;
   await parseResponse<{ ok: true }>(response);
 }

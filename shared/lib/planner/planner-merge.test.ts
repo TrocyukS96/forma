@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Goal } from '@/entities/goal/model/types';
 import type { Task } from '@/entities/task/model/types';
+import type { TaskColumn } from '@/entities/task-column/model/types';
 import {
   collectPlannerTasks,
   EMPTY_PLANNER_SYNC_CURSOR,
@@ -52,6 +53,19 @@ function cache(extra: Partial<PlannerCache> = {}): PlannerCache {
     tasksKanbanColumnOrder: [],
     outbox: [],
     ...extra,
+  };
+}
+
+function weekColumn(id: string, dateFrom: string, dateTo: string, kind: TaskColumn['kind'] = 'week'): TaskColumn {
+  return {
+    id,
+    title: id,
+    kind,
+    dateFrom,
+    dateTo,
+    sortOrder: 1,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
   };
 }
 
@@ -272,6 +286,24 @@ describe('preparePlannerSync', () => {
     expect(prepared.view?.taskColumns).toEqual([]);
     expect(prepared.view?.projectNotes).toEqual({});
   });
+
+  it('does not keep a local week that repeats a remote week range', () => {
+    const remoteWeek = weekColumn('remote-week', '2026-12-06T21:00:00.000Z', '2026-12-13T20:59:59.999Z');
+    const localWeek = weekColumn('local-week', '2026-12-06T21:00:00.000Z', '2026-12-13T20:59:59.999Z');
+    const otherWeek = weekColumn('local-other', '2026-06-01T00:00:00.000Z', '2026-06-07T23:59:59.999Z');
+    const custom = weekColumn('local-custom', '2026-12-06T21:00:00.000Z', '2026-12-13T20:59:59.999Z', 'custom');
+    const prepared = preparePlannerSync(
+      planner({ taskColumns: [remoteWeek] }),
+      cache({ taskColumns: [localWeek, otherWeek, custom] }),
+      { ...EMPTY_PLANNER_SYNC_CURSOR, ready: true, columnIds: [] }
+    );
+
+    expect(prepared.view?.taskColumns.map((column) => column.id)).toEqual([
+      'remote-week',
+      'local-other',
+      'local-custom',
+    ]);
+  });
 });
 
 describe('mergePlannerSyncResult', () => {
@@ -352,6 +384,22 @@ describe('project folder sync', () => {
     );
 
     expect(merged.projectFolders).toEqual([created]);
+  });
+
+  it('does not append a local week that repeats a remote week during sync', () => {
+    const remoteWeek = weekColumn('remote-week', '2026-12-06T21:00:00.000Z', '2026-12-13T20:59:59.999Z');
+    const localWeek = weekColumn('local-week', '2026-12-06T21:00:00.000Z', '2026-12-13T20:59:59.999Z');
+    const archivedRemote = weekColumn('remote-archived', '2026-12-14T00:00:00.000Z', '2026-12-20T23:59:59.999Z');
+    archivedRemote.archivedAt = '2026-12-21T00:00:00.000Z';
+    const localDuplicateArchived = weekColumn('local-next', '2026-12-14T00:00:00.000Z', '2026-12-20T23:59:59.999Z');
+    const merged = mergePlannerSyncResult(
+      planner({ taskColumns: [remoteWeek, archivedRemote] }),
+      cache({ taskColumns: [localWeek, localDuplicateArchived] }),
+      { goalIds: [], taskIds: [], projectIds: [], columnIds: [], noteIds: [] },
+      { goalIds: [], taskIds: [], projectIds: [], columnIds: [], noteIds: [] }
+    );
+
+    expect(merged.taskColumns.map((column) => column.id)).toEqual(['remote-week', 'remote-archived']);
   });
 });
 

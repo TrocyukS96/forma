@@ -1,6 +1,28 @@
 import type { TaskColumn, TaskColumnKind } from '@/entities/task-column/model/types';
 import { prisma } from '@/shared/lib/db';
+import {
+  calendarDateOfInstant,
+  calendarDaysBetween,
+  isRealIsoDate,
+  requireTimeZone,
+} from '@/shared/lib/planner/calendar-date';
 import { ensureTaskColumnsForUser, getBacklogColumnId } from '@/shared/lib/planner/column-migration';
+import {
+  type DailyReviewClock,
+  ensurePlansTouchingGlobalTask,
+  finalizeOverdueDailyReviews,
+  recordGlobalTaskRemoval,
+  releaseCurrentDayPlacements,
+  resolveDailyReviewClock,
+} from '@/shared/lib/planner/daily-review-service';
+import { isPrismaErrorCode } from '@/shared/lib/planner/planner-error';
+import {
+  computeNextWeekRange,
+  formatWeekTitleFromCalendar,
+  type WeekRangeColumn,
+} from '@/shared/lib/planner/week-column-range';
+
+const WEEK_CREATE_ATTEMPTS = 4;
 
 const KINDS = new Set<TaskColumnKind>(['default', 'custom', 'week']);
 
@@ -36,8 +58,10 @@ export function taskColumnErrorStatus(error: unknown): { status: number; message
   if (!(error instanceof Error)) return null;
   switch (error.message) {
     case 'WEEK_RANGE_OVERLAP':
+    case 'WEEK_RANGE_EXHAUSTED':
       return { status: 409, message: 'Week range overlaps with existing week' };
     case 'INVALID_RANGE':
+    case 'INVALID_TIME_ZONE':
       return { status: 400, message: 'Invalid week range' };
     case 'CANNOT_ARCHIVE_BACKLOG':
       return { status: 400, message: 'Cannot archive backlog column' };
@@ -77,29 +101,42 @@ export async function listTaskColumns(
   return rows.map(mapColumn);
 }
 
+function isWeekRangeConflict(error: unknown): boolean {
+  if (!isPrismaErrorCode(error, 'P2002')) return false;
+  const target = (error as { meta?: { target?: unknown } }).meta?.target;
+  const fields = Array.isArray(target) ? target.map(String).join(' ') : String(target ?? '');
+  return fields.includes('dateFrom') || fields.includes('dateTo');
+}
+
 async function ensureBacklogColumn(userId: string) {
-  const existing = await prisma.taskColumn.findFirst({
-    where: { userId, legacyKey: 'backlog', archivedAt: null },
-    select: { id: true },
-  });
-  if (existing) return;
+  const readBacklog = () =>
+    prisma.taskColumn.findFirst({
+      where: { userId, legacyKey: 'backlog', archivedAt: null },
+      select: { id: true },
+    });
 
-  await ensureTaskColumnsForUser(userId);
-  const created = await prisma.taskColumn.findFirst({
-    where: { userId, legacyKey: 'backlog', archivedAt: null },
-    select: { id: true },
-  });
-  if (created) return;
+  if (await readBacklog()) return;
 
-  await prisma.taskColumn.create({
-    data: {
-      userId,
-      title: 'Backlog',
-      kind: 'default',
-      legacyKey: 'backlog',
-      sortOrder: 0,
-    },
-  });
+  try {
+    await ensureTaskColumnsForUser(userId);
+  } catch (error) {
+    if (!isPrismaErrorCode(error, 'P2002')) throw error;
+  }
+  if (await readBacklog()) return;
+
+  try {
+    await prisma.taskColumn.create({
+      data: {
+        userId,
+        title: 'Backlog',
+        kind: 'default',
+        legacyKey: 'backlog',
+        sortOrder: 0,
+      },
+    });
+  } catch (error) {
+    if (!isPrismaErrorCode(error, 'P2002') || !(await readBacklog())) throw error;
+  }
 }
 
 async function assertWeekRangeAvailable(
@@ -114,7 +151,6 @@ async function assertWeekRangeAvailable(
     where: {
       userId,
       kind: 'week',
-      archivedAt: null,
       id: ignoreId ? { not: ignoreId } : undefined,
       dateFrom: { lte: dateTo },
       dateTo: { gte: dateFrom },
@@ -255,21 +291,33 @@ export async function reorderTaskColumns(userId: string, columnIds: string[]): P
 export async function deleteTaskColumn(
   userId: string,
   columnId: string,
-  options?: { transferToColumnId?: string; deleteTasks?: boolean }
+  options?: { transferToColumnId?: string; deleteTasks?: boolean; clock?: DailyReviewClock }
 ): Promise<{ goalIds: string[]; projectIds: string[] }> {
   const column = await prisma.taskColumn.findFirst({ where: { id: columnId, userId } });
   if (!column) throw new Error('Column not found');
   if (column.legacyKey === 'backlog') throw new Error('CANNOT_DELETE_BACKLOG');
 
+  const reviewClock = resolveDailyReviewClock(options?.clock);
+  if (column.kind === 'week') {
+    await finalizeOverdueDailyReviews(userId, columnId, reviewClock);
+    await releaseCurrentDayPlacements(userId, columnId, reviewClock);
+  }
+
   if (options?.deleteTasks) {
     const doomed = await prisma.task.findMany({
       where: { userId, columnId },
-      select: { goalId: true, projectId: true },
+      select: { id: true, goalId: true, projectId: true },
     });
+    for (const task of doomed) {
+      await ensurePlansTouchingGlobalTask(userId, task.id, reviewClock);
+    }
     await prisma.$transaction(async (tx) => {
+      for (const task of doomed) {
+        await recordGlobalTaskRemoval(tx, userId, task.id, reviewClock, { preserveCompleted: true });
+      }
       await tx.task.deleteMany({ where: { userId, columnId } });
       await tx.taskColumn.delete({ where: { id: columnId } });
-    });
+    }, { timeout: 20_000 });
     return {
       goalIds: [...new Set(doomed.map((task) => task.goalId).filter((id): id is string => Boolean(id)))],
       projectIds: [
@@ -321,58 +369,52 @@ export async function moveTasksToColumn(
 
 export async function createNextWeekColumn(
   userId: string,
-  input?: { dateFrom?: string; dateTo?: string; title?: string }
+  input?: { timeZone?: string; today?: string; now?: Date }
 ): Promise<TaskColumn> {
-  if (input?.dateFrom && input?.dateTo) {
-    const from = new Date(input.dateFrom);
-    const to = new Date(input.dateTo);
-    const title =
-      input.title?.trim() ||
-      `${from.toLocaleDateString('ru-RU')}–${to.toLocaleDateString('ru-RU')}`;
-    return createTaskColumn(userId, {
-      title,
-      kind: 'week',
-      dateFrom: input.dateFrom,
-      dateTo: input.dateTo,
+  const requestedZone = input?.timeZone?.trim();
+  const timeZone = requestedZone ? requireTimeZone(requestedZone) : 'UTC';
+  const now = input?.now ?? new Date();
+  const zonedToday = calendarDateOfInstant(now, timeZone);
+  let today = input?.today && isRealIsoDate(input.today) ? input.today : zonedToday;
+  if (today && zonedToday && Math.abs(calendarDaysBetween(today, zonedToday)) > 1) {
+    today = zonedToday;
+  }
+  if (!today) throw new Error('INVALID_RANGE');
+
+  for (let attempt = 1; attempt <= WEEK_CREATE_ATTEMPTS; attempt += 1) {
+    const rows = await prisma.taskColumn.findMany({
+      where: { userId, kind: 'week' },
     });
+    const columns: WeekRangeColumn[] = rows.map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      archivedAt: row.archivedAt?.toISOString() ?? null,
+      isHidden: row.isHidden,
+      dateFrom: row.dateFrom?.toISOString() ?? null,
+      dateTo: row.dateTo?.toISOString() ?? null,
+    }));
+    const range = computeNextWeekRange(columns, { now, timeZone, today });
+    const fromIso = calendarDateOfInstant(range.dateFrom, timeZone);
+    const toIso = calendarDateOfInstant(range.dateTo, timeZone);
+    if (!fromIso || !toIso) throw new Error('INVALID_RANGE');
+
+    try {
+      return await createTaskColumn(userId, {
+        title: formatWeekTitleFromCalendar(fromIso, toIso),
+        kind: 'week',
+        dateFrom: range.dateFrom.toISOString(),
+        dateTo: range.dateTo.toISOString(),
+      });
+    } catch (error) {
+      const retryable = (error instanceof Error && error.message === 'WEEK_RANGE_OVERLAP') || isWeekRangeConflict(error);
+      if (!retryable || attempt === WEEK_CREATE_ATTEMPTS) {
+        if (isWeekRangeConflict(error)) throw new Error('WEEK_RANGE_OVERLAP');
+        throw error;
+      }
+    }
   }
 
-  const lastWeek = await prisma.taskColumn.findFirst({
-    where: { userId, kind: 'week', archivedAt: null },
-    orderBy: { dateTo: 'desc' },
-  });
-
-  let dateFrom: Date;
-  let dateTo: Date;
-
-  if (lastWeek?.dateTo) {
-    dateFrom = new Date(lastWeek.dateTo);
-    dateFrom.setDate(dateFrom.getDate() + 1);
-    dateFrom.setHours(0, 0, 0, 0);
-    dateTo = new Date(dateFrom);
-    dateTo.setDate(dateTo.getDate() + 6);
-    dateTo.setHours(23, 59, 59, 999);
-  } else {
-    const now = new Date();
-    const day = now.getDay();
-    const diffToMonday = day === 0 ? -6 : 1 - day;
-    dateFrom = new Date(now);
-    dateFrom.setDate(now.getDate() + diffToMonday + 7);
-    dateFrom.setHours(0, 0, 0, 0);
-    dateTo = new Date(dateFrom);
-    dateTo.setDate(dateFrom.getDate() + 6);
-    dateTo.setHours(23, 59, 59, 999);
-  }
-
-  const formatDate = (date: Date) =>
-    date.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
-
-  return createTaskColumn(userId, {
-    title: `${formatDate(dateFrom)}–${formatDate(dateTo)}`,
-    kind: 'week',
-    dateFrom: dateFrom.toISOString(),
-    dateTo: dateTo.toISOString(),
-  });
+  throw new Error('WEEK_RANGE_OVERLAP');
 }
 
 export async function ownedColumnId(userId: string, columnId?: string | null): Promise<string | null> {

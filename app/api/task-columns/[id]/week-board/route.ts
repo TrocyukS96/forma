@@ -18,9 +18,10 @@ export async function GET(
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const { id } = await context.params;
+  const timeZone = new URL(_request.url).searchParams.get('timeZone') ?? undefined;
 
   try {
-    const board = await getWeekBoard(userId, id);
+    const board = await getWeekBoard(userId, id, { timeZone });
     return NextResponse.json(board);
   } catch (error) {
     return weekError(error, 'Failed to load week board');
@@ -35,14 +36,21 @@ export async function PATCH(
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const { id } = await context.params;
-  const body = (await request.json()) as WeekLayoutPatch;
+  const body = (await request.json()) as WeekLayoutPatch & { timeZone?: unknown };
 
   try {
-    await saveWeekLayout(userId, id, {
-      localTasks: Array.isArray(body.localTasks) ? body.localTasks : [],
-      placements: Array.isArray(body.placements) ? body.placements : [],
+    await saveWeekLayout(
+      userId,
+      id,
+      {
+        localTasks: Array.isArray(body.localTasks) ? body.localTasks : [],
+        placements: Array.isArray(body.placements) ? body.placements : [],
+      },
+      { timeZone: typeof body.timeZone === 'string' ? body.timeZone : undefined }
+    );
+    const board = await getWeekBoard(userId, id, {
+      timeZone: typeof body.timeZone === 'string' ? body.timeZone : undefined,
     });
-    const board = await getWeekBoard(userId, id);
     return NextResponse.json(board);
   } catch (error) {
     return weekError(error, 'Failed to save week board');

@@ -77,6 +77,8 @@ export async function createNextWeekColumnRequest(input?: {
   dateFrom?: string;
   dateTo?: string;
   title?: string;
+  timeZone?: string;
+  today?: string;
 }): Promise<TaskColumn> {
   const response = await fetch('/api/task-columns/next-week', {
     method: 'POST',

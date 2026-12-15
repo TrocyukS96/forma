@@ -8,15 +8,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  let body: { dateFrom?: string; dateTo?: string; title?: string } = {};
+  let body: { timeZone?: unknown; today?: unknown } = {};
   try {
-    body = (await request.json()) as typeof body;
+    const parsed = (await request.json()) as { timeZone?: unknown; today?: unknown };
+    if (parsed && typeof parsed === 'object') body = parsed;
   } catch {
     body = {};
   }
 
   try {
-    const column = await createNextWeekColumn(userId, body);
+    const column = await createNextWeekColumn(userId, {
+      timeZone: typeof body.timeZone === 'string' ? body.timeZone : undefined,
+      today: typeof body.today === 'string' ? body.today : undefined,
+    });
     return NextResponse.json({ column }, { status: 201 });
   } catch (error) {
     const known = taskColumnErrorStatus(error);

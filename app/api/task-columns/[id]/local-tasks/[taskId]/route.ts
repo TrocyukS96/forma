@@ -28,10 +28,13 @@ export async function PATCH(
     status?: string;
     plannedDate?: string | null;
     sortOrder?: number;
+    timeZone?: unknown;
   };
 
   try {
-    const task = await updateWeekLocalTask(userId, id, taskId, body);
+    const task = await updateWeekLocalTask(userId, id, taskId, body, {
+      timeZone: typeof body.timeZone === 'string' ? body.timeZone : undefined,
+    });
     return NextResponse.json({ task });
   } catch (error) {
     return weekError(error, 'Failed to update local task');
@@ -46,9 +49,10 @@ export async function DELETE(
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const { id, taskId } = await context.params;
+  const timeZone = new URL(_request.url).searchParams.get('timeZone') ?? undefined;
 
   try {
-    await deleteWeekLocalTask(userId, id, taskId);
+    await deleteWeekLocalTask(userId, id, taskId, { timeZone });
     return NextResponse.json({ ok: true as const });
   } catch (error) {
     return weekError(error, 'Failed to delete local task');

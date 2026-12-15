@@ -1,5 +1,7 @@
 'use client';
 
+import type { WeekDailyReviews } from '@/entities/daily-review/model/types';
+import { DayProgress, DayReviewButton } from '@/features/task/ui/daily-review-panel';
 import { TaskCard } from '@/entities/task/ui/TaskCard';
 import type { Task, TaskPriority } from '@/entities/task/model/types';
 import { getTaskPriorityStyle } from '@/entities/task/lib/get-task-priority-style';
@@ -110,6 +112,8 @@ interface WeekPlanningBoardProps {
   onUpdate: (taskId: string, input: Partial<WeekLocalTask>) => Promise<void>;
   onDelete: (taskId: string) => Promise<void>;
   onLayout: (patch: WeekLayoutPatch) => void;
+  dailyReviews?: WeekDailyReviews | null;
+  onOpenDay?: (date: string) => void;
 }
 
 function statusLabelKey(status: WeekLocalStatus) {
@@ -128,6 +132,8 @@ export function WeekPlanningBoard({
   onUpdate,
   onDelete,
   onLayout,
+  dailyReviews,
+  onOpenDay,
 }: WeekPlanningBoardProps) {
   const lanes = useMemo(
     () =>
@@ -254,7 +260,9 @@ export function WeekPlanningBoard({
       lane={lane}
       itemIds={items[lane] ?? []}
       readOnly={readOnly}
-      today={lane === toDateInputValue(new Date().toISOString())}
+      today={dailyReviews ? lane === dailyReviews.today : lane === toDateInputValue(new Date().toISOString())}
+      day={dailyReviews?.days.find((day) => day.date === lane)}
+      onOpenDay={onOpenDay}
       renderCard={(itemId) => {
         const card = parseCardKey(itemId);
         if (!card) return null;
@@ -343,6 +351,8 @@ function WeekLane({
   itemIds,
   readOnly,
   today,
+  day,
+  onOpenDay,
   renderCard,
   onCreate,
 }: {
@@ -350,6 +360,8 @@ function WeekLane({
   itemIds: string[];
   readOnly: boolean;
   today: boolean;
+  day?: WeekDailyReviews['days'][number];
+  onOpenDay?: (date: string) => void;
   renderCard: (itemId: string) => ReactNode;
   onCreate: WeekPlanningBoardProps['onCreate'];
 }) {
@@ -374,6 +386,7 @@ function WeekLane({
       )}
     >
       <LaneTitle lane={lane} count={itemIds.length} />
+      {day ? <DayProgress day={day} /> : null}
       <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
         <div className={cn('min-h-24 flex-1 space-y-2 rounded-lg', isItemOver && 'bg-primary/5')}>
           {itemIds.length === 0 ? (
@@ -390,6 +403,7 @@ function WeekLane({
       {readOnly ? null : (
         <LocalTaskComposer plannedDate={plannedDate} onCreate={onCreate} />
       )}
+      {day && onOpenDay ? <DayReviewButton day={day} onOpen={() => onOpenDay(day.date)} /> : null}
     </section>
   );
 }

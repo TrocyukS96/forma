@@ -7,6 +7,8 @@ import type {
   WeekLocalTask,
   WeekTaskPlacement,
 } from '@/entities/week-local-task/model/types';
+import type { WeekDailyReviews } from '@/entities/daily-review/model/types';
+import { browserTimeZone } from '@/shared/lib/planner/calendar-date';
 import type { TaskPriority } from '@/entities/task/model/types';
 
 export interface WeekBoardPayload {
@@ -14,6 +16,7 @@ export interface WeekBoardPayload {
   localTasks: WeekLocalTask[];
   placements: WeekTaskPlacement[];
   tasks: Task[];
+  dailyReviews: WeekDailyReviews;
 }
 
 async function parseResponse<T>(response: Response): Promise<T> {
@@ -24,8 +27,8 @@ async function parseResponse<T>(response: Response): Promise<T> {
   return payload;
 }
 
-export async function getWeekBoardRequest(columnId: string): Promise<WeekBoardPayload> {
-  const response = await fetch(`/api/task-columns/${columnId}/week-board`);
+export async function getWeekBoardRequest(columnId: string, timeZone = browserTimeZone()): Promise<WeekBoardPayload> {
+  const response = await fetch(`/api/task-columns/${columnId}/week-board?timeZone=${encodeURIComponent(timeZone)}`);
   return parseResponse<WeekBoardPayload>(response);
 }
 
@@ -36,7 +39,7 @@ export async function saveWeekLayoutRequest(
   const response = await fetch(`/api/task-columns/${columnId}/week-board`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(patch),
+    body: JSON.stringify({ ...patch, timeZone: browserTimeZone() }),
   });
   return parseResponse<WeekBoardPayload>(response);
 }
@@ -54,7 +57,7 @@ export async function createWeekLocalTaskRequest(
   const response = await fetch(`/api/task-columns/${columnId}/local-tasks`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, timeZone: browserTimeZone() }),
   });
   const payload = await parseResponse<{ task: WeekLocalTask }>(response);
   return payload.task;
@@ -75,15 +78,16 @@ export async function updateWeekLocalTaskRequest(
   const response = await fetch(`/api/task-columns/${columnId}/local-tasks/${taskId}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, timeZone: browserTimeZone() }),
   });
   const payload = await parseResponse<{ task: WeekLocalTask }>(response);
   return payload.task;
 }
 
 export async function deleteWeekLocalTaskRequest(columnId: string, taskId: string): Promise<void> {
-  const response = await fetch(`/api/task-columns/${columnId}/local-tasks/${taskId}`, {
-    method: 'DELETE',
-  });
+  const response = await fetch(
+    `/api/task-columns/${columnId}/local-tasks/${taskId}?timeZone=${encodeURIComponent(browserTimeZone())}`,
+    { method: 'DELETE' }
+  );
   await parseResponse<{ ok: true }>(response);
 }

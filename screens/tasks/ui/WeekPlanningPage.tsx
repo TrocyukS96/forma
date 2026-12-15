@@ -10,9 +10,14 @@ import {
   type WeekBoardPayload,
 } from '@/entities/week-local-task/api/week-local-task-client';
 import type { WeekLayoutPatch, WeekLocalTask, WeekTaskPlacement } from '@/entities/week-local-task/model/types';
+import type { WeekDailyReviews } from '@/entities/daily-review/model/types';
+import { getDailyReviewsRequest } from '@/entities/daily-review/api/daily-review-client';
+import { DailyReviewDialog, WeekDailySummary, type DailyReviewReferenceTask } from '@/features/task/ui/daily-review-panel';
 import { WeekPlanningBoard, WeekProgressSummary } from '@/features/task/ui/week-planning-board';
 import { Link } from '@/i18n/routing';
-import { applyLayoutPatch, weekDayKeys } from '@/shared/lib/planner/week-board';
+import { browserTimeZone } from '@/shared/lib/planner/calendar-date';
+import { weekCalendarDayKeys } from '@/shared/lib/planner/daily-review-rules';
+import { applyLayoutPatch } from '@/shared/lib/planner/week-board';
 import { formatColumnDate } from '@/shared/lib/planner/week-column-range';
 import { useStore } from '@/shared/store/store-config';
 import { Button } from '@/shared/ui/button';
@@ -29,6 +34,10 @@ export function WeekPlanningPage({ columnId }: { columnId: string }) {
   const [placements, setPlacements] = useState<WeekTaskPlacement[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<'not-found' | 'load' | null>(null);
+  const [reviews, setReviews] = useState<WeekDailyReviews | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [reviewRefresh, setReviewRefresh] = useState(0);
+  const timeZone = browserTimeZone();
   const localRef = useRef(localTasks);
   const placementRef = useRef(placements);
   const saveChain = useRef(Promise.resolve());
@@ -46,6 +55,7 @@ export function WeekPlanningPage({ columnId }: { columnId: string }) {
         setBoard(payload);
         setLocalTasks(payload.localTasks);
         setPlacements(payload.placements);
+        setReviews(payload.dailyReviews);
       })
       .catch((reason: unknown) => {
         if (cancelled) return;
@@ -70,7 +80,23 @@ export function WeekPlanningPage({ columnId }: { columnId: string }) {
     setBoard(saved);
     setLocalTasks(saved.localTasks);
     setPlacements(saved.placements);
+    setReviews(saved.dailyReviews);
   };
+
+  const completionKey = tasks.map((task) => `${task.id}:${task.completed}:${task.title}`).join('|');
+
+  useEffect(() => {
+    if (!board) return;
+    let cancelled = false;
+    getDailyReviewsRequest(columnId, timeZone)
+      .then((next) => {
+        if (!cancelled) setReviews(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [board, columnId, completionKey, reviewRefresh, timeZone]);
 
   const saveLayout = (patch: WeekLayoutPatch) => {
     const generation = ++layoutGeneration.current;
@@ -114,7 +140,28 @@ export function WeekPlanningPage({ columnId }: { columnId: string }) {
   const from = formatColumnDate(board.column.dateFrom);
   const to = formatColumnDate(board.column.dateTo);
   const readOnly = Boolean(board.column.archivedAt);
-  const dayKeys = weekDayKeys(board.column.dateFrom, board.column.dateTo);
+  const dayKeys = weekCalendarDayKeys(board.column.dateFrom, board.column.dateTo, timeZone);
+  const referenceTasks: DailyReviewReferenceTask[] = selectedDate
+    ? [
+        ...tasks
+          .filter((task) => placements.some((placement) => placement.taskId === task.id && placement.plannedDate === selectedDate))
+          .map((task) => ({
+            id: task.id,
+            title: task.title,
+            sourceType: 'GLOBAL' as const,
+            projectName: null,
+            completed: task.completed,
+          })),
+        ...localTasks
+          .filter((task) => task.plannedDate === selectedDate)
+          .map((task) => ({
+            id: task.id,
+            title: task.title,
+            sourceType: 'LOCAL' as const,
+            completed: task.status === 'done',
+          })),
+      ]
+    : [];
 
   return (
     <div className="space-y-5">
@@ -139,9 +186,12 @@ export function WeekPlanningPage({ columnId }: { columnId: string }) {
         localTasks={localTasks}
         placements={placements}
         readOnly={readOnly}
+        dailyReviews={reviews}
+        onOpenDay={setSelectedDate}
         onCreate={async (input) => {
           const created = await createWeekLocalTaskRequest(columnId, input);
           setLocalTasks((current) => [...current, created]);
+          setReviewRefresh((value) => value + 1);
         }}
         onUpdate={async (taskId, input) => {
           const previous = localRef.current;
@@ -158,6 +208,7 @@ export function WeekPlanningPage({ columnId }: { columnId: string }) {
               sortOrder: input.sortOrder,
             });
             setLocalTasks((current) => current.map((task) => (task.id === taskId ? saved : task)));
+            setReviewRefresh((value) => value + 1);
           } catch (reason) {
             setLocalTasks(previous);
             throw reason;
@@ -168,6 +219,7 @@ export function WeekPlanningPage({ columnId }: { columnId: string }) {
           setLocalTasks((current) => current.filter((task) => task.id !== taskId));
           try {
             await deleteWeekLocalTaskRequest(columnId, taskId);
+            setReviewRefresh((value) => value + 1);
             toast.success(t('taskDeleted'));
           } catch (reason) {
             setLocalTasks(previous);
@@ -176,6 +228,18 @@ export function WeekPlanningPage({ columnId }: { columnId: string }) {
           }
         }}
         onLayout={saveLayout}
+      />
+      {reviews ? <WeekDailySummary days={reviews.days} week={reviews.week} onOpenDay={setSelectedDate} /> : null}
+      <DailyReviewDialog
+        columnId={columnId}
+        date={selectedDate}
+        open={selectedDate !== null}
+        refreshToken={reviewRefresh + completionKey.length}
+        referenceTasks={referenceTasks}
+        onOpenChange={(next) => {
+          if (!next) setSelectedDate(null);
+        }}
+        onSaved={() => setReviewRefresh((value) => value + 1)}
       />
     </div>
   );

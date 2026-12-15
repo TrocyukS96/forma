@@ -71,6 +71,7 @@ model User {
   energyCheckIns EnergyCheckIn[]
   activityEvents ActivityEvent[]
   plannerLayout  PlannerLayout?
+  dailyReviews   DailyReview[]
 }
 
 model Account {
@@ -266,8 +267,10 @@ model TaskColumn {
   tasks          Task[]
   localTasks     WeekLocalTask[]
   taskPlacements WeekTaskPlacement[]
+  dailyReviews   DailyReview[]
 
   @@unique([userId, legacyKey])
+  @@unique([userId, dateFrom, dateTo])
   @@index([userId])
   @@index([userId, kind])
 }
@@ -338,6 +341,93 @@ model WeekTaskPlacement {
   @@unique([taskId, weekColumnId])
   @@index([userId])
   @@index([weekColumnId])
+}
+
+enum DailyReviewStatus {
+  OPEN
+  CLOSED
+}
+
+enum DailyReviewTaskSource {
+  GLOBAL
+  LOCAL
+}
+
+enum DailyReviewTaskStatus {
+  PLANNED
+  COMPLETED
+  INCOMPLETE
+  TRANSFERRED
+  REMOVED
+}
+
+enum DailyReviewReason {
+  OVERPLANNING
+  UNPLANNED_EVENTS
+  UNDERESTIMATED_COMPLEXITY
+  LOW_ENERGY
+  DISTRACTIONS
+  PRIORITY_CHANGED
+  EXTERNAL_DEPENDENCY
+  OTHER
+}
+
+model DailyReview {
+  id                   String              @id @default(cuid())
+  userId               String
+  weekColumnId         String?
+  weekColumnIdSnapshot String
+  weekTitleSnapshot    String
+  weekDateFrom         DateTime            @db.Date
+  weekDateTo           DateTime            @db.Date
+  date                 DateTime            @db.Date
+  timeZone             String
+  status               DailyReviewStatus   @default(OPEN)
+  historyAvailable     Boolean             @default(true)
+  planSeeded           Boolean             @default(false)
+  plannedCount         Int?
+  completedCount       Int?
+  incompleteCount      Int?
+  transferredCount     Int?
+  removedCount         Int?
+  completionPercentage Int?
+  comment              String              @default("") @db.Text
+  reasons              DailyReviewReason[] @default([])
+  closedAt             DateTime?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+  user                 User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weekColumn           TaskColumn?         @relation(fields: [weekColumnId], references: [id], onDelete: SetNull)
+  tasks                DailyReviewTask[]
+
+  @@unique([userId, weekColumnIdSnapshot, date])
+  @@index([userId, date])
+  @@index([userId, status])
+  @@index([weekColumnId])
+}
+
+model DailyReviewTask {
+  id                  String                 @id @default(cuid())
+  dailyReviewId       String
+  sourceType          DailyReviewTaskSource
+  sourceTaskId        String
+  titleSnapshot       String
+  projectIdSnapshot   String?
+  projectNameSnapshot String?
+  prioritySnapshot    String?
+  status              DailyReviewTaskStatus  @default(PLANNED)
+  plannedAt           DateTime               @default(now())
+  completedAt         DateTime?
+  transferredAt       DateTime?
+  transferredToDate   DateTime?              @db.Date
+  removedAt           DateTime?
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  dailyReview         DailyReview            @relation(fields: [dailyReviewId], references: [id], onDelete: Cascade)
+
+  @@unique([dailyReviewId, sourceType, sourceTaskId])
+  @@index([sourceType, sourceTaskId])
+  @@index([dailyReviewId, status])
 }
 
 model PlannerLayout {

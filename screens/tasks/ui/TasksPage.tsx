@@ -21,6 +21,7 @@ import { useTranslations } from 'next-intl';
 import type { DisplayMode } from '@/shared/config/display-modes';
 import { PageToolbar } from '@/shared/ui/page-toolbar';
 import { DisplayModeTabs } from '@/shared/ui/display-mode-tabs';
+import { TasksSectionTabs } from '@/features/task/ui/tasks-section-tabs';
 import { useDisplayModeSettings, resolveDisplayMode } from '@/features/display-modes';
 
 const TasksPage = () => {
@@ -61,6 +62,7 @@ const TasksPage = () => {
 
   return (
     <div className="space-y-6">
+      <TasksSectionTabs />
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold tracking-tight">{t('title')}</h1>
         <div className="flex items-center gap-3">

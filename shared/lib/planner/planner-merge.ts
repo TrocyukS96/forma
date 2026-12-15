@@ -1,6 +1,7 @@
 import type { Goal } from '@/entities/goal/model/types';
 import type { Project, ProjectFolder, ProjectNote } from '@/entities/project/model/types';
 import { bindProjectsToFolders } from '@/shared/lib/planner/project-folder-rules';
+import { findOverlappingWeek } from '@/shared/lib/planner/week-column-range';
 import type { TaskColumn } from '@/entities/task-column/model/types';
 import { getGoalCategoryFromDeadline } from '@/entities/goal/lib/get-goal-category-from-deadline';
 import type { Task, TaskPriority } from '@/entities/task/model/types';
@@ -280,6 +281,24 @@ function groupNotes(notes: ProjectNote[]): Record<string, ProjectNote[]> {
   return grouped;
 }
 
+function localWeekRepeats(existing: TaskColumn[], column: TaskColumn): boolean {
+  if (column.kind !== 'week' || !column.dateFrom || !column.dateTo) return false;
+  const from = new Date(column.dateFrom);
+  const to = new Date(column.dateTo);
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return false;
+  return Boolean(findOverlappingWeek(existing, from, to));
+}
+
+function appendColumnsWithoutWeekDuplicates(primary: TaskColumn[], extras: TaskColumn[]): TaskColumn[] {
+  const merged = [...primary];
+  for (const column of extras) {
+    if (!column?.id || merged.some((item) => item.id === column.id)) continue;
+    if (localWeekRepeats(merged, column)) continue;
+    merged.push(column);
+  }
+  return merged;
+}
+
 function keepUnsynced<T extends { id: string }>(remoteItems: T[], localItems: T[], knownIds: Set<string>): T[] {
   const remoteIds = new Set(remoteItems.map((item) => item.id));
   const extras = localItems.filter((item) => item?.id && !knownIds.has(item.id) && !remoteIds.has(item.id));
@@ -461,7 +480,12 @@ export function preparePlannerSync(
         tasks: [],
         projects: keepUnsynced(remote.projects ?? [], local.projects ?? [], knownProjectIds),
         projectFolders: mergeProjectFolders(remote.projectFolders ?? [], localFolders, knownFolderIds),
-        taskColumns: keepUnsynced(remote.taskColumns ?? [], local.taskColumns ?? [], knownColumnIds),
+        taskColumns: appendColumnsWithoutWeekDuplicates(
+          remote.taskColumns ?? [],
+          keepUnsynced(remote.taskColumns ?? [], local.taskColumns ?? [], knownColumnIds).filter(
+            (column) => !(remote.taskColumns ?? []).some((item) => item.id === column.id)
+          )
+        ),
         projectNotes: groupNotes(
           keepUnsynced(listNotes(remote.projectNotes), listNotes(local.projectNotes), knownNoteIds)
         ),
@@ -600,16 +624,16 @@ export function mergePlannerSyncResult(
         ),
       ],
       projectFolders,
-      taskColumns: [
-        ...(remote.taskColumns ?? []).filter((column) => !dropColumns.has(column.id)),
-        ...(current.taskColumns ?? []).filter(
+      taskColumns: appendColumnsWithoutWeekDuplicates(
+        (remote.taskColumns ?? []).filter((column) => !dropColumns.has(column.id)),
+        (current.taskColumns ?? []).filter(
           (column) =>
             column?.id &&
             !dropColumns.has(column.id) &&
             !remoteColumnIds.has(column.id) &&
             keepLocal(column.id, knownColumnIds)
-        ),
-      ],
+        )
+      ),
       projectNotes: groupNotes([
         ...listNotes(remote.projectNotes).filter((note) => !dropNotes.has(note.id)),
         ...listNotes(current.projectNotes).filter(

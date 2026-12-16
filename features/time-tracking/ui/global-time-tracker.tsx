@@ -2,8 +2,7 @@
 
 import { SignInButton } from '@/features/auth';
 import { useElapsedTimer, useTimeTracking } from '@/features/time-tracking/model/time-tracking-provider';
-import { TimeEntryFields, type TimeEntryDraft } from '@/features/time-tracking/ui/time-entry-fields';
-import { isLifeAreaKey } from '@/shared/lib/time-tracking/life-areas';
+import { lifeAreaName, TimeEntryFields, type TimeEntryDraft } from '@/features/time-tracking/ui/time-entry-fields';
 import { LONG_TIMER_MS } from '@/shared/lib/time-tracking/time-entry-stats';
 import { Button } from '@/shared/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
@@ -21,8 +20,8 @@ export function GlobalTimeTracker() {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<TimeEntryDraft>(emptyDraft);
   const entry = tracking.entry;
-  const area = tracking.lifeAreas.find((item) => item.key === entry?.lifeAreaKey);
-  const areaLabel = area && isLifeAreaKey(area.key) ? t(`lifeAreas.${area.key}`) : entry?.lifeAreaKey;
+  const area = tracking.lifeAreas.find((item) => item.id === entry?.lifeAreaId) ?? tracking.lifeAreas.find((item) => item.key === entry?.lifeAreaKey);
+  const areaLabel = area ? lifeAreaName(area, t as (key: string) => string) : null;
   const secondary = entry?.projectTitleSnapshot || areaLabel;
 
   const submit = async () => {

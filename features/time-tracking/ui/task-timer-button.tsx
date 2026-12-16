@@ -1,7 +1,7 @@
 'use client';
 
 import { useTimeTracking } from '@/features/time-tracking/model/time-tracking-provider';
-import { isLifeAreaKey } from '@/shared/lib/time-tracking/life-areas';
+import { lifeAreaName } from '@/features/time-tracking/ui/time-entry-fields';
 import { Button } from '@/shared/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
 import { cn } from '@/shared/lib/utils';
@@ -77,7 +77,7 @@ export function TaskTimerButton({ title, taskId, weekLocalTaskId, projectId }: T
         <div className="flex flex-wrap gap-1.5">
           {tracking.lifeAreas.map((area) => {
             const selected = (lifeAreaId || tracking.lifeAreas.find((item) => item.key === 'OTHER')?.id) === area.id;
-            const label = isLifeAreaKey(area.key) ? t(`lifeAreas.${area.key}`) : area.title;
+            const label = lifeAreaName(area, t as (key: string) => string);
             return (
               <button
                 key={area.id}

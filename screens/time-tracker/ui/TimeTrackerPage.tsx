@@ -3,6 +3,7 @@
 import { SignInButton } from '@/features/auth';
 import { useElapsedTimer, useTimeTracking } from '@/features/time-tracking/model/time-tracking-provider';
 import { lifeAreaName, TimeEntryFields, type TimeEntryDraft } from '@/features/time-tracking/ui/time-entry-fields';
+import { TimeTrackerShell } from '@/features/time-tracking/ui/time-tracker-shell';
 import { browserTimeZone, calendarDateOfInstant, addCalendarDays, zonedDayStart } from '@/shared/lib/planner/calendar-date';
 import { fetchTimeEntries } from '@/entities/time-tracking/api/time-tracking-client';
 import { formatElapsed, LONG_TIMER_MS, overlapMs } from '@/shared/lib/time-tracking/time-entry-stats';
@@ -64,7 +65,16 @@ export function TimeTrackerPage() {
           setLoaded({
             date,
             entries: [],
-            summary: { totalMs: 0, completedMs: 0, activeMs: 0, byLifeArea: [] },
+            summary: {
+              totalMs: 0,
+              completedMs: 0,
+              activeMs: 0,
+              byLifeArea: [],
+              entryCount: 0,
+              calendarDays: 1,
+              daysWithTime: 0,
+              averagePerCalendarDayMs: 0,
+            },
             serverNowMs: Date.now(),
           });
         }
@@ -130,12 +140,7 @@ export function TimeTrackerPage() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{t('title')}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{t('subtitle')}</p>
-      </div>
-
+    <TimeTrackerShell>
       {!tracking.userId ? (
         <section className="rounded-2xl border border-border bg-card p-5">
           <p className="text-sm text-muted-foreground">{t('signInPrompt')}</p>
@@ -227,7 +232,12 @@ export function TimeTrackerPage() {
                       <span className="inline-flex min-w-0 items-center gap-2">
                         <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: area.color ?? '#9299A4' }} />
                         <span className="truncate">
-                          {area.key ? lifeAreaName({ key: area.key, title: '' }, t as (key: string) => string) : t('lifeAreas.OTHER')}
+                          {area.key
+                            ? lifeAreaName(
+                                { key: area.key, title: area.title, titleOverridden: area.titleOverridden },
+                                t as (key: string) => string
+                              )
+                            : t('lifeAreas.OTHER')}
                         </span>
                       </span>
                       <span className="font-mono tabular-nums">{formatElapsed(area.ms)}</span>
@@ -253,7 +263,16 @@ export function TimeTrackerPage() {
                       <p className="truncate text-sm font-medium">{entry.title}</p>
                       <p className="truncate text-xs text-muted-foreground">
                         {[
-                          entry.lifeAreaKey ? lifeAreaName({ key: entry.lifeAreaKey, title: '' }, t as (key: string) => string) : null,
+                          entry.lifeAreaKey
+                            ? lifeAreaName(
+                                {
+                                  key: entry.lifeAreaKey,
+                                  title: entry.lifeAreaTitle,
+                                  titleOverridden: entry.lifeAreaTitleOverridden,
+                                },
+                                t as (key: string) => string
+                              )
+                            : null,
                           entry.projectTitleSnapshot || null,
                         ]
                           .filter(Boolean)
@@ -293,6 +312,6 @@ export function TimeTrackerPage() {
           </section>
         </>
       )}
-    </div>
+    </TimeTrackerShell>
   );
 }

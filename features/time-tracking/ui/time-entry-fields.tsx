@@ -1,6 +1,6 @@
 'use client';
 
-import { useStore } from '@/shared/store/store-config';
+import { useServerPlannerOptions } from '@/features/time-tracking/model/use-server-planner-options';
 import type { LifeAreaView } from '@/shared/lib/time-tracking/life-areas';
 import { isLifeAreaKey } from '@/shared/lib/time-tracking/life-areas';
 import { Input } from '@/shared/ui/input';
@@ -15,14 +15,17 @@ export interface TimeEntryDraft {
 }
 
 export function lifeAreaName(
-  area: { key: string; title: string },
+  area: { key: string; title?: string; titleOverridden?: boolean; isSystem?: boolean },
   t: (key: string) => string
 ): string {
+  const custom = area.titleOverridden === true || (area.isSystem === false && Boolean(area.title?.trim()));
+  if (!custom && isLifeAreaKey(area.key)) return t(`lifeAreas.${area.key}`);
+  if (area.title?.trim()) return area.title.trim();
   if (isLifeAreaKey(area.key)) return t(`lifeAreas.${area.key}`);
-  return area.title || area.key;
+  return area.key;
 }
 
-const fieldClass =
+export const timeFieldClass =
   'h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
 
 export function TimeEntryFields({
@@ -37,9 +40,10 @@ export function TimeEntryFields({
   idPrefix: string;
 }) {
   const t = useTranslations('timeTracker');
-  const projects = useStore((state) => state.projects);
-  const folders = useStore((state) => state.projectFolders);
-  const tasks = useStore((state) => state.tasks);
+  const planner = useServerPlannerOptions(true);
+  const projects = planner.projects;
+  const folders = planner.folders;
+  const tasks = planner.tasks;
   const visibleTasks = value.projectId
     ? tasks.filter((task) => task.projectId === value.projectId)
     : tasks;
@@ -108,7 +112,7 @@ export function TimeEntryFields({
         <label className="space-y-1.5 text-xs font-medium text-muted-foreground">
           {t('project')}
           <select
-            className={fieldClass}
+            className={timeFieldClass}
             value={value.projectId}
             aria-label={t('project')}
             onChange={(event) => setProject(event.target.value)}
@@ -138,7 +142,7 @@ export function TimeEntryFields({
         <label className="space-y-1.5 text-xs font-medium text-muted-foreground">
           {t('task')}
           <select
-            className={fieldClass}
+            className={timeFieldClass}
             value={value.taskId}
             aria-label={t('task')}
             onChange={(event) => setTask(event.target.value)}

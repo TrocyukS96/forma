@@ -75,6 +75,7 @@ interface TimeTrackingContextValue {
   }) => Promise<void>;
   refresh: () => Promise<void>;
   reset: () => void;
+  signalChange: () => void;
 }
 
 const TimeTrackingContext = createContext<TimeTrackingContextValue | null>(null);
@@ -96,39 +97,46 @@ function toRef(entry: TimeEntryView): TrackedEntryRef {
   };
 }
 
-function errorText(t: ReturnType<typeof useTranslations<'timeTracker'>>, error: unknown): string {
+export function timeTrackingErrorText(t: ReturnType<typeof useTranslations<'timeTracker'>>, error: unknown): string {
   if (!(error instanceof TimeTrackingClientError)) return t('errors.generic');
   switch (error.code) {
     case 'TITLE_REQUIRED':
-      return t('errors.TITLE_REQUIRED');
     case 'TITLE_TOO_LONG':
-      return t('errors.TITLE_TOO_LONG');
+    case 'DESCRIPTION_INVALID':
+    case 'DESCRIPTION_TOO_LONG':
     case 'INVALID_TIME_ZONE':
-      return t('errors.INVALID_TIME_ZONE');
     case 'CLIENT_TIME_FORBIDDEN':
-      return t('errors.CLIENT_TIME_FORBIDDEN');
+    case 'INVALID_IDEMPOTENCY_KEY':
     case 'PROJECT_NOT_FOUND':
-      return t('errors.PROJECT_NOT_FOUND');
     case 'TASK_NOT_FOUND':
-      return t('errors.TASK_NOT_FOUND');
     case 'LOCAL_TASK_NOT_FOUND':
-      return t('errors.LOCAL_TASK_NOT_FOUND');
     case 'LIFE_AREA_NOT_FOUND':
-      return t('errors.LIFE_AREA_NOT_FOUND');
+    case 'LIFE_AREA_ARCHIVED':
     case 'CONFLICTING_LINKS':
-      return t('errors.CONFLICTING_LINKS');
     case 'CONFLICTING_PROJECT':
-      return t('errors.CONFLICTING_PROJECT');
     case 'ACTIVE_TIMER_EXISTS':
-      return t('errors.ACTIVE_TIMER_EXISTS');
     case 'ACTIVE_TIMER_CONFLICT':
-      return t('errors.ACTIVE_TIMER_CONFLICT');
     case 'IDEMPOTENCY_MISMATCH':
-      return t('errors.IDEMPOTENCY_MISMATCH');
-    case 'NETWORK':
-      return t('errors.NETWORK');
+    case 'INVALID_RANGE':
+    case 'INVALID_LIMIT':
     case 'NOT_FOUND':
-      return t('errors.NOT_FOUND');
+    case 'NETWORK':
+    case 'REQUEST_FAILED':
+    case 'INVALID_INTERVAL':
+    case 'ENDED_IN_FUTURE':
+    case 'AMBIGUOUS_LOCAL_TIME':
+    case 'NONEXISTENT_LOCAL_TIME':
+    case 'INTERVAL_OVERLAP':
+    case 'ACTIVE_ENTRY_LOCKED':
+    case 'SOURCE_INVALID':
+    case 'LIFE_AREA_TITLE_REQUIRED':
+    case 'LIFE_AREA_TITLE_TOO_LONG':
+    case 'LIFE_AREA_TITLE_TAKEN':
+    case 'LIFE_AREA_COLOR_INVALID':
+    case 'LIFE_AREA_ICON_INVALID':
+    case 'LIFE_AREA_PROTECTED':
+    case 'LIFE_AREA_IN_USE':
+      return t(`errors.${error.code}`);
     default:
       return t('errors.generic');
   }
@@ -225,7 +233,9 @@ export function TimeTrackingProvider({ children }: { children: React.ReactNode }
     if (typeof BroadcastChannel !== 'undefined') {
       channel = new BroadcastChannel('mindhaven-time-tracking');
       channel.onmessage = (event: MessageEvent<{ userId?: string }>) => {
-        if (event.data?.userId === userId) void refresh();
+        if (event.data?.userId !== userId) return;
+        setRevision((value) => value + 1);
+        void refresh();
       };
     }
 
@@ -286,7 +296,7 @@ export function TimeTrackingProvider({ children }: { children: React.ReactNode }
           setPending({ input, active: error.active, idempotencyKey: createIdempotencyKey() });
           return 'conflict';
         }
-        toast.error(errorText(t, error));
+        toast.error(timeTrackingErrorText(t, error));
         return 'idle';
       } finally {
         busyRef.current = false;
@@ -305,7 +315,7 @@ export function TimeTrackingProvider({ children }: { children: React.ReactNode }
     try {
       await runMutation(() => stopTimer(entry.id, idempotencyKey));
     } catch (error) {
-      toast.error(errorText(t, error));
+      toast.error(timeTrackingErrorText(t, error));
       void refresh();
     } finally {
       busyRef.current = false;
@@ -348,7 +358,7 @@ export function TimeTrackingProvider({ children }: { children: React.ReactNode }
           });
           return;
         }
-        toast.error(errorText(t, error));
+        toast.error(timeTrackingErrorText(t, error));
       } finally {
         busyRef.current = false;
         setBusy(false);
@@ -383,12 +393,17 @@ export function TimeTrackingProvider({ children }: { children: React.ReactNode }
         void refresh();
         return;
       }
-      toast.error(errorText(t, error));
+      toast.error(timeTrackingErrorText(t, error));
     } finally {
       busyRef.current = false;
       setBusy(false);
     }
   }, [pending, refresh, runMutation, t]);
+
+  const signalChange = useCallback(() => {
+    setRevision((value) => value + 1);
+    publish();
+  }, [publish]);
 
   const reset = useCallback(() => {
     apply({ type: 'replace-user', userId: null });
@@ -411,8 +426,9 @@ export function TimeTrackingProvider({ children }: { children: React.ReactNode }
       resume,
       refresh,
       reset,
+      signalChange,
     }),
-    [begin, busy, lifeAreas, refresh, reset, resume, revision, snapshot, stop]
+    [begin, busy, lifeAreas, refresh, reset, resume, revision, signalChange, snapshot, stop]
   );
 
   return (

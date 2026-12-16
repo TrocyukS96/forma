@@ -848,6 +848,11 @@ enum ChallengeXpUnit {
   completion
 }
 
+enum TimeEntrySource {
+  TIMER
+  MANUAL
+}
+
 enum ChallengeXpReason {
   activity_grant
   reward_purchase
@@ -1153,17 +1158,19 @@ model ChallengePause {
 
 /// User-owned life sphere. System rows are seeded once per user; titles of system keys are translated in the client.
 model LifeArea {
-  id          String    @id @default(cuid())
-  userId      String
-  key         String
-  title       String    @default("")
-  color       String
-  icon        String    @default("")
-  sortOrder   Int       @default(0)
-  isSystem    Boolean   @default(false)
-  archivedAt  DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id               String    @id @default(cuid())
+  userId           String
+  key              String
+  title            String    @default("")
+  /// False keeps the localized system name. A personal rename stores `title` and sets this to true.
+  titleOverridden  Boolean   @default(false)
+  color            String
+  icon             String    @default("")
+  sortOrder        Int       @default(0)
+  isSystem         Boolean   @default(false)
+  archivedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   timeEntries TimeEntry[]
 
@@ -1173,25 +1180,29 @@ model LifeArea {
 
 /// One interval of tracked activity. An open row has endedAt = null.
 /// At most one open row per user: partial unique index TimeEntry_one_active_per_user.
-/// Prisma 6.12 cannot declare WHERE endedAt IS NULL, so that index lives in the MH-010 migration.
+/// Completed intervals of one user cannot overlap: exclusion constraint TimeEntry_no_overlap
+/// (deletedAt IS NULL AND endedAt IS NOT NULL). Prisma 6.12 cannot declare either predicate,
+/// so both live in SQL migrations.
 model TimeEntry {
-  id                   String    @id @default(cuid())
+  id                   String          @id @default(cuid())
   userId               String
   title                String
-  description          String    @default("")
+  description          String          @default("")
   projectId            String?
   taskId               String?
   weekLocalTaskId      String?
   lifeAreaId           String?
-  projectTitleSnapshot String    @default("")
-  taskTitleSnapshot    String    @default("")
+  projectTitleSnapshot String          @default("")
+  taskTitleSnapshot    String          @default("")
   startedAt            DateTime
   endedAt              DateTime?
   durationSeconds      Int?
   timeZone             String
+  source               TimeEntrySource @default(TIMER)
+  deletedAt            DateTime?
   idempotencyKey       String?
-  createdAt            DateTime  @default(now())
-  updatedAt            DateTime  @updatedAt
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
   user                 User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   project              Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
   task                 Task?          @relation(fields: [taskId], references: [id], onDelete: SetNull)
@@ -1201,6 +1212,7 @@ model TimeEntry {
   @@unique([userId, idempotencyKey])
   @@index([userId, startedAt])
   @@index([userId, endedAt])
+  @@index([userId, deletedAt, startedAt])
   @@index([projectId])
   @@index([taskId])
   @@index([weekLocalTaskId])

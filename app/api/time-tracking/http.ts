@@ -14,12 +14,13 @@ export async function requireTimeTrackingUser(): Promise<string | null> {
 
 export function timeTrackingError(error: unknown, fallback: string) {
   if (isTimeTrackingRuleError(error)) {
-    const body: { error: string; code: string; active?: TimeEntryView | null; serverNow: string } = {
+    const body: { error: string; code: string; active?: TimeEntryView | null; conflicts?: TimeEntryView[]; serverNow: string } = {
       error: error.code,
       code: error.code,
       serverNow: new Date().toISOString(),
     };
     if (error.active) body.active = error.active;
+    if (error.conflicts?.length) body.conflicts = error.conflicts;
     return NextResponse.json(body, { status: timeTrackingStatus(error.code) });
   }
 

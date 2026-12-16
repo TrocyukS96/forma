@@ -35,15 +35,23 @@ export class TimeTrackingClientError extends Error {
   readonly status: number;
   readonly code: string;
   readonly active: TimeEntryView | null;
+  readonly conflicts: TimeEntryView[];
   readonly serverNow: string | null;
 
-  constructor(status: number, code: string, active: TimeEntryView | null = null, serverNow: string | null = null) {
+  constructor(
+    status: number,
+    code: string,
+    active: TimeEntryView | null = null,
+    serverNow: string | null = null,
+    conflicts: TimeEntryView[] = []
+  ) {
     super(code);
     this.name = 'TimeTrackingClientError';
     this.status = status;
     this.code = code;
     this.active = active;
     this.serverNow = serverNow;
+    this.conflicts = conflicts;
   }
 }
 
@@ -75,8 +83,9 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     const code = typeof body.code === 'string' ? body.code : typeof body.error === 'string' ? body.error : 'REQUEST_FAILED';
     const active = body.active && typeof body.active === 'object' ? (body.active as TimeEntryView) : null;
+    const conflicts = Array.isArray(body.conflicts) ? (body.conflicts as TimeEntryView[]) : [];
     const serverNow = typeof body.serverNow === 'string' ? body.serverNow : null;
-    throw new TimeTrackingClientError(response.status, code, active, serverNow);
+    throw new TimeTrackingClientError(response.status, code, active, serverNow, conflicts);
   }
 
   return body as T;
@@ -104,6 +113,86 @@ export function fetchTimeEntries(params: {
   if (params.cursor) query.set('cursor', params.cursor);
   if (params.limit) query.set('limit', String(params.limit));
   return request(`/api/time-tracking/entries?${query.toString()}`);
+}
+
+export interface HistoryParams {
+  dateFrom: string;
+  dateTo: string;
+  timeZone: string;
+  lifeAreaIds?: string[];
+  projectIds?: string[];
+  taskId?: string;
+  search?: string;
+  source?: '' | 'TIMER' | 'MANUAL';
+  cursor?: string | null;
+  limit?: number;
+}
+
+export function fetchTimeHistory(params: HistoryParams): Promise<TimeEntryListResult> {
+  const query = new URLSearchParams({
+    dateFrom: params.dateFrom,
+    dateTo: params.dateTo,
+    timeZone: params.timeZone,
+  });
+  if (params.lifeAreaIds?.length) query.set('lifeAreaIds', params.lifeAreaIds.join(','));
+  if (params.projectIds?.length) query.set('projectIds', params.projectIds.join(','));
+  if (params.taskId) query.set('taskId', params.taskId);
+  if (params.search) query.set('search', params.search);
+  if (params.source) query.set('source', params.source);
+  if (params.cursor) query.set('cursor', params.cursor);
+  if (params.limit) query.set('limit', String(params.limit));
+  return request(`/api/time-tracking/entries?${query.toString()}`);
+}
+
+export interface ManualEntryBody {
+  title: string;
+  description?: string;
+  lifeAreaId: string;
+  projectId?: string | null;
+  taskId?: string | null;
+  weekLocalTaskId?: string | null;
+  timeZone: string;
+  startedAt: string;
+  endedAt: string;
+  idempotencyKey?: string;
+}
+
+export function createManualEntry(body: ManualEntryBody): Promise<TimeTrackingResult> {
+  return request('/api/time-tracking/entries', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function updateManualEntry(id: string, body: ManualEntryBody): Promise<TimeTrackingResult> {
+  return request(`/api/time-tracking/entries/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export function deleteTimeEntry(id: string, idempotencyKey: string): Promise<{ deleted: true; serverNow: string }> {
+  return request(`/api/time-tracking/entries/${id}`, {
+    method: 'DELETE',
+    body: JSON.stringify({ idempotencyKey }),
+  });
+}
+
+export function fetchAllLifeAreas(): Promise<{ lifeAreas: LifeAreaView[]; serverNow: string }> {
+  return request('/api/time-tracking/life-areas?includeArchived=true');
+}
+
+export function createLifeArea(body: { title: string; color: string; icon: string }): Promise<{ lifeArea: LifeAreaView; serverNow: string }> {
+  return request('/api/time-tracking/life-areas', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function updateLifeArea(
+  id: string,
+  body: { title?: string; color?: string; icon?: string }
+): Promise<{ lifeArea: LifeAreaView; serverNow: string }> {
+  return request(`/api/time-tracking/life-areas/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export function archiveLifeArea(id: string): Promise<{ lifeArea: LifeAreaView; serverNow: string }> {
+  return request(`/api/time-tracking/life-areas/${id}/archive`, { method: 'POST' });
+}
+
+export function restoreLifeArea(id: string): Promise<{ lifeArea: LifeAreaView; serverNow: string }> {
+  return request(`/api/time-tracking/life-areas/${id}/restore`, { method: 'POST' });
 }
 
 export function startTimer(body: StartTimerBody): Promise<TimeTrackingResult> {

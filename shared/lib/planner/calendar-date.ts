@@ -177,6 +177,74 @@ export function zonedDayStart(isoDate: string, timeZone: string): Date {
   return result;
 }
 
+export type ZonedDateTimeResolution =
+  | { status: 'ok'; instant: Date }
+  | { status: 'invalid' }
+  | { status: 'ambiguous'; options: Date[] }
+  | { status: 'nonexistent' };
+
+/**
+ * Converts a wall-clock date and time in `timeZone` to an absolute instant.
+ * A DST gap has no instant. A repeated hour has two, and the caller must choose.
+ */
+export function resolveZonedDateTime(isoDate: string, time: string, timeZone: string): ZonedDateTimeResolution {
+  if (!isRealIsoDate(isoDate)) return { status: 'invalid' };
+
+  let zone: string;
+  try {
+    zone = requireTimeZone(timeZone);
+  } catch {
+    return { status: 'invalid' };
+  }
+
+  const match = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/.exec(time.trim());
+  if (!match) return { status: 'invalid' };
+
+  const [year, month, day] = isoDate.split('-').map(Number);
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  const second = Number(match[3] ?? '0');
+  const wallUtc = Date.UTC(year, month - 1, day, hour, minute, second);
+
+  const matchesWall = (instant: Date) => {
+    const wall = wallClock(instant, zone);
+    return (
+      wall.year === year &&
+      wall.month === month &&
+      wall.day === day &&
+      wall.hour === hour &&
+      wall.minute === minute &&
+      wall.second === second
+    );
+  };
+
+  const found = new Map<number, Date>();
+  for (let hourOffset = -16; hourOffset <= 16; hourOffset += 1) {
+    const probe = new Date(wallUtc - hourOffset * 3_600_000);
+    const offset = zoneOffsetMs(probe, zone);
+    const instant = new Date(wallUtc - offset);
+    if (matchesWall(instant)) found.set(instant.getTime(), instant);
+  }
+
+  const options = [...found.values()].sort((left, right) => left.getTime() - right.getTime());
+  if (options.length === 1) return { status: 'ok', instant: options[0] };
+  if (options.length > 1) return { status: 'ambiguous', options };
+  return { status: 'nonexistent' };
+}
+
+export function formatZonedInput(instant: Date, timeZone: string): { date: string; time: string } | null {
+  if (!(instant instanceof Date) || Number.isNaN(instant.getTime()) || !isValidTimeZone(timeZone)) return null;
+
+  try {
+    const wall = wallClock(instant, requireTimeZone(timeZone));
+    const date = `${wall.year}-${String(wall.month).padStart(2, '0')}-${String(wall.day).padStart(2, '0')}`;
+    const time = `${String(wall.hour).padStart(2, '0')}:${String(wall.minute).padStart(2, '0')}`;
+    return isRealIsoDate(date) ? { date, time } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** One millisecond before the next calendar midnight in `timeZone`. */
 export function zonedDayEnd(isoDate: string, timeZone: string): Date {
   const nextMidnight = zonedDayStart(addCalendarDays(isoDate, 1), timeZone);

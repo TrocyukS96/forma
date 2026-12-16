@@ -19,6 +19,20 @@ export const TIME_TRACKING_ERROR_CODES = [
   'IDEMPOTENCY_MISMATCH',
   'INVALID_RANGE',
   'INVALID_LIMIT',
+  'INVALID_INTERVAL',
+  'ENDED_IN_FUTURE',
+  'AMBIGUOUS_LOCAL_TIME',
+  'NONEXISTENT_LOCAL_TIME',
+  'INTERVAL_OVERLAP',
+  'ACTIVE_ENTRY_LOCKED',
+  'SOURCE_INVALID',
+  'LIFE_AREA_TITLE_REQUIRED',
+  'LIFE_AREA_TITLE_TOO_LONG',
+  'LIFE_AREA_TITLE_TAKEN',
+  'LIFE_AREA_COLOR_INVALID',
+  'LIFE_AREA_ICON_INVALID',
+  'LIFE_AREA_PROTECTED',
+  'LIFE_AREA_IN_USE',
 ] as const;
 
 export type TimeTrackingErrorCode = (typeof TIME_TRACKING_ERROR_CODES)[number];
@@ -40,18 +54,29 @@ export interface TimeEntryView {
   endedAt: string | null;
   durationSeconds: number | null;
   timeZone: string;
+  source: 'TIMER' | 'MANUAL';
+  lifeAreaTitle: string;
+  lifeAreaTitleOverridden: boolean;
+  createdAt: string;
+  updatedAt: string;
   overlapMs?: number;
 }
 
 export class TimeTrackingRuleError extends Error {
   readonly code: TimeTrackingErrorCode;
   readonly active: TimeEntryView | null;
+  readonly conflicts: TimeEntryView[];
 
-  constructor(code: TimeTrackingErrorCode, active: TimeEntryView | null = null) {
+  constructor(
+    code: TimeTrackingErrorCode,
+    active: TimeEntryView | null = null,
+    conflicts: TimeEntryView[] = []
+  ) {
     super(code);
     this.name = 'TimeTrackingRuleError';
     this.code = code;
     this.active = active;
+    this.conflicts = conflicts;
   }
 }
 
@@ -75,7 +100,15 @@ export function timeTrackingStatus(code: TimeTrackingErrorCode): number {
     return 404;
   }
 
-  if (code === 'ACTIVE_TIMER_EXISTS' || code === 'ACTIVE_TIMER_CONFLICT' || code === 'IDEMPOTENCY_MISMATCH') {
+  if (
+    code === 'ACTIVE_TIMER_EXISTS' ||
+    code === 'ACTIVE_TIMER_CONFLICT' ||
+    code === 'IDEMPOTENCY_MISMATCH' ||
+    code === 'INTERVAL_OVERLAP' ||
+    code === 'ACTIVE_ENTRY_LOCKED' ||
+    code === 'LIFE_AREA_IN_USE' ||
+    code === 'LIFE_AREA_TITLE_TAKEN'
+  ) {
     return 409;
   }
 

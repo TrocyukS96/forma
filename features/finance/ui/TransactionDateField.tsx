@@ -22,6 +22,7 @@ interface TransactionDateFieldProps {
   id: string;
   value: string;
   onChange: (value: string) => void;
+  time?: string | null;
 }
 
 function parseIsoDate(value: string): Date | undefined {
@@ -38,7 +39,7 @@ function formatDisplayDate(value: string): string {
   return `${day}.${month}.${date.getFullYear()}`;
 }
 
-export function TransactionDateField({ id, value, onChange }: TransactionDateFieldProps) {
+export function TransactionDateField({ id, value, onChange, time }: TransactionDateFieldProps) {
   const t = useTranslations('finance');
   const locale = useLocale();
   const dateLocale = getDateLocale(locale);
@@ -57,7 +58,7 @@ export function TransactionDateField({ id, value, onChange }: TransactionDateFie
           ? 'dayBeforeYesterday'
           : 'custom';
 
-  const label =
+  const dateLabel =
     preset === 'today'
       ? t('dateToday')
       : preset === 'yesterday'
@@ -65,6 +66,7 @@ export function TransactionDateField({ id, value, onChange }: TransactionDateFie
         : preset === 'dayBeforeYesterday'
           ? t('dateDayBeforeYesterday')
           : formatDisplayDate(value);
+  const label = time ? `${dateLabel}, ${time}` : dateLabel;
 
   return (
     <div className="space-y-2">

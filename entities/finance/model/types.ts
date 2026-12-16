@@ -96,6 +96,7 @@ export interface FinanceTransaction {
   expenseCategory: FinanceCategoryKey | null;
   idempotencyKey: string | null;
   counterpartyAccountId: string | null;
+  tagIds: string[];
 }
 
 export interface FinanceTransfer {
@@ -160,6 +161,8 @@ export interface FinanceTransactionInput {
   category: FinanceCategoryKey;
   description?: string;
   date: string;
+  /** Omitted on update means keep the current tags. An empty array clears them. */
+  tagIds?: string[];
 }
 
 export interface CategoryBreakdownItem {

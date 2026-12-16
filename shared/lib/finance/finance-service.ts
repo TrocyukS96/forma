@@ -33,6 +33,7 @@ import {
 } from './capital-ledger';
 import { validateFinanceTransactionCategory } from './finance-category-service';
 import { getFinanceBooks, runFinanceCommand } from './finance-books-store';
+import { validateTransactionTags } from './finance-tag-service';
 
 export { getFinanceBooks };
 
@@ -98,7 +99,12 @@ export async function createFinanceTransaction(userId: string, input: FinanceTra
       mode: 'create',
     });
   }
-  return run(userId, (books) => createRegularTransaction(books, input));
+  const tagIds = await validateTransactionTags(userId, {
+    tagIds: input.tagIds,
+    mode: 'create',
+    previousTagIds: [],
+  });
+  return run(userId, (books) => createRegularTransaction(books, { ...input, tagIds }));
 }
 
 export async function updateFinanceTransaction(
@@ -106,11 +112,11 @@ export async function updateFinanceTransaction(
   transactionId: string,
   input: FinanceTransactionInput
 ) {
+  const existing = await prisma.financeTransaction.findFirst({
+    where: { id: transactionId, userId },
+    select: { category: true, tagLinks: { select: { tagId: true } } },
+  });
   if (input.type === 'income' || input.type === 'expense') {
-    const existing = await prisma.financeTransaction.findFirst({
-      where: { id: transactionId, userId },
-      select: { category: true },
-    });
     await validateFinanceTransactionCategory(userId, {
       categoryKey: input.category,
       type: input.type,
@@ -118,7 +124,15 @@ export async function updateFinanceTransaction(
       previousCategoryKey: existing?.category ?? null,
     });
   }
-  return run(userId, (books) => updateRegularTransaction(books, transactionId, input));
+  const nextInput = { ...input };
+  if (input.tagIds !== undefined) {
+    nextInput.tagIds = await validateTransactionTags(userId, {
+      tagIds: input.tagIds,
+      mode: 'update',
+      previousTagIds: existing?.tagLinks.map((link) => link.tagId) ?? [],
+    });
+  }
+  return run(userId, (books) => updateRegularTransaction(books, transactionId, nextInput));
 }
 
 export async function deleteFinanceTransaction(userId: string, transactionId: string) {

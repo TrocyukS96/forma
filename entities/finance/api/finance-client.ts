@@ -1,4 +1,5 @@
 import type { FinanceCategoryRecord, FinanceCategoryWriteInput } from '@/entities/finance/model/finance-category';
+import type { FinanceTagRecord, FinanceTagWriteInput } from '@/entities/finance/model/finance-tag';
 import type {
   FinanceAccount,
   FinanceAccountInput,
@@ -260,6 +261,48 @@ export async function restoreFinanceCategoryRequest(id: string): Promise<Finance
   });
   const payload = await parseResponse<{ category: FinanceCategoryRecord }>(response);
   return payload.category;
+}
+
+export async function fetchFinanceTags(options?: { includeArchived?: boolean; search?: string }): Promise<FinanceTagRecord[]> {
+  const params = new URLSearchParams();
+  if (options?.includeArchived) params.set('includeArchived', 'true');
+  if (options?.search) params.set('search', options.search);
+  const query = params.toString();
+  const response = await fetch(`/api/finance/tags${query ? `?${query}` : ''}`);
+  const payload = await parseResponse<{ tags: FinanceTagRecord[] }>(response);
+  return payload.tags;
+}
+
+export async function createFinanceTagRequest(input: FinanceTagWriteInput): Promise<FinanceTagRecord> {
+  const response = await fetch('/api/finance/tags', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const payload = await parseResponse<{ tag: FinanceTagRecord }>(response);
+  return payload.tag;
+}
+
+export async function updateFinanceTagRequest(id: string, input: FinanceTagWriteInput): Promise<FinanceTagRecord> {
+  const response = await fetch(`/api/finance/tags/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const payload = await parseResponse<{ tag: FinanceTagRecord }>(response);
+  return payload.tag;
+}
+
+export async function archiveFinanceTagRequest(id: string): Promise<FinanceTagRecord> {
+  const response = await fetch(`/api/finance/tags/${encodeURIComponent(id)}/archive`, { method: 'POST' });
+  const payload = await parseResponse<{ tag: FinanceTagRecord }>(response);
+  return payload.tag;
+}
+
+export async function restoreFinanceTagRequest(id: string): Promise<FinanceTagRecord> {
+  const response = await fetch(`/api/finance/tags/${encodeURIComponent(id)}/restore`, { method: 'POST' });
+  const payload = await parseResponse<{ tag: FinanceTagRecord }>(response);
+  return payload.tag;
 }
 
 export async function fetchHistoricalRates(from: string, to: string): Promise<HistoricalRateSeries> {

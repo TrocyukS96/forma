@@ -242,6 +242,7 @@ function transaction(category: string, amount: number): FinanceTransaction {
     expenseCategory: null,
     idempotencyKey: null,
     counterpartyAccountId: null,
+    tagIds: [],
   };
 }
 

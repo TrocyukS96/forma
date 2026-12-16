@@ -21,6 +21,7 @@ import { rebalance, type LedgerResult } from './capital-ledger';
 import { money } from './decimal';
 import { diffFinanceBooks, type BooksDiff } from './finance-books';
 import { FinanceRuleError, isFinanceRuleError } from './finance-error';
+import { replaceTransactionTags } from './finance-tag-service';
 
 type Db = Prisma.TransactionClient | PrismaClient;
 
@@ -51,6 +52,9 @@ export async function loadFinanceBooks(db: Db, userId: string): Promise<FinanceB
     db.financeTransaction.findMany({
       where: { userId },
       orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+      include: {
+        tagLinks: { select: { tagId: true }, orderBy: { createdAt: 'asc' } },
+      },
     }),
     db.financeTransfer.findMany({
       where: { userId },
@@ -93,6 +97,7 @@ export async function loadFinanceBooks(db: Db, userId: string): Promise<FinanceB
       expenseCategory: (row.expenseCategory as FinanceCategoryKey | null) ?? null,
       idempotencyKey: row.idempotencyKey,
       counterpartyAccountId: row.counterpartyAccountId,
+      tagIds: row.tagLinks.map((link) => link.tagId),
     })),
     transfers: transfers.map((row) => ({
       id: row.id,
@@ -237,6 +242,7 @@ async function persistDiff(db: Db, userId: string, diff: BooksDiff): Promise<voi
       },
       update: data,
     });
+    await replaceTransactionTags(db, userId, transaction.id, transaction.tagIds ?? []);
   }
 
   for (const change of diff.purposeChangesUpsert) {
@@ -328,11 +334,14 @@ export function financeErrorStatus(error: unknown): { status: number; error: str
       'TRANSACTION_NOT_FOUND',
       'GOAL_NOT_FOUND',
       'CATEGORY_NOT_FOUND',
+      'TAG_NOT_FOUND',
     ]);
     const conflict = new Set([
       'CATEGORY_TITLE_TAKEN',
       'CATEGORY_ARCHIVED',
       'CATEGORY_PROTECTED',
+      'TAG_TITLE_TAKEN',
+      'TAG_ARCHIVED',
       'DUPLICATE_REQUEST',
     ]);
     const status = missing.has(code) ? 404 : conflict.has(code) ? 409 : 400;

@@ -16,6 +16,7 @@ import type {
 } from '@/entities/finance/model/types';
 import { blankLedgerFields } from './capital-ledger';
 import { normalizeStoredCategories } from './finance-category-rules';
+import { normalizeStoredTags } from './finance-tag-rules';
 
 const PURPOSES = new Set<AccountPurpose>(['REGULAR', 'CAPITAL']);
 const CURRENCIES = new Set<FinanceCurrency>(['BYN', 'RUB', 'USD', 'CNY']);
@@ -149,6 +150,9 @@ export function normalizeTransaction(
     expenseCategory: (raw.expenseCategory ?? null) as FinanceCategoryKey | null,
     idempotencyKey: raw.idempotencyKey ?? null,
     counterpartyAccountId: raw.counterpartyAccountId ?? null,
+    tagIds: Array.isArray(raw.tagIds)
+      ? raw.tagIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+      : [],
   };
 }
 
@@ -203,5 +207,7 @@ export function normalizePersistedFinanceState(
     financeCategories: normalizeStoredCategories(state.financeCategories),
     financeCategoryOwnerId:
       typeof state.financeCategoryOwnerId === 'string' ? state.financeCategoryOwnerId : null,
+    financeTags: normalizeStoredTags(state.financeTags),
+    financeTagOwnerId: typeof state.financeTagOwnerId === 'string' ? state.financeTagOwnerId : null,
   };
 }

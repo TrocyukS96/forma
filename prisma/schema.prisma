@@ -65,6 +65,7 @@ model User {
   financePurposeChanges FinanceAccountPurposeChange[]
   financeCapitalGoals FinanceCapitalGoal[]
   financeCategories FinanceCategory[]
+  financeTags       FinanceTag[]
   tables         CustomTable[]
   dailyTasks     DailyTask[]
   subscription   Subscription?
@@ -569,8 +570,10 @@ model FinanceTransaction {
   user                  User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   account               FinanceAccount   @relation(fields: [accountId], references: [id], onDelete: Cascade)
   transfer              FinanceTransfer? @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  tagLinks              FinanceTransactionTag[]
 
   @@unique([userId, idempotencyKey])
+  @@unique([id, userId])
   @@index([userId])
   @@index([accountId])
   @@index([userId, date])
@@ -631,6 +634,37 @@ model FinanceCategory {
   @@unique([userId, key])
   @@unique([userId, type, titleKey])
   @@index([userId, type, archivedAt])
+}
+
+model FinanceTag {
+  id           String                  @id @default(cuid())
+  userId       String
+  title        String
+  titleKey     String
+  color        String
+  archivedAt   DateTime?
+  createdAt    DateTime                @default(now())
+  updatedAt    DateTime                @updatedAt
+  user         User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions FinanceTransactionTag[]
+
+  @@unique([userId, titleKey])
+  @@unique([id, userId])
+  @@index([userId, archivedAt])
+}
+
+model FinanceTransactionTag {
+  transactionId String
+  tagId         String
+  userId        String
+  createdAt     DateTime           @default(now())
+  transaction   FinanceTransaction @relation(fields: [transactionId, userId], references: [id, userId], onDelete: Cascade)
+  tag           FinanceTag         @relation(fields: [tagId, userId], references: [id, userId], onDelete: Cascade)
+
+  @@id([transactionId, tagId])
+  @@index([tagId])
+  @@index([transactionId])
+  @@index([userId, tagId])
 }
 
 model ExchangeRateHistory {

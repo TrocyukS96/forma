@@ -18,6 +18,7 @@ import type {
 } from '@/entities/finance/model/types';
 import { decAdd, decCmp, decDiv, decSub, decToNumber, isCreditEntry, money } from './decimal';
 import { FinanceRuleError, type FinanceErrorCode } from './finance-error';
+import { normalizeAssignedTagIds } from './finance-tag-rules';
 
 export interface LedgerResult<T> {
   books: FinanceBooks;
@@ -88,6 +89,7 @@ export function blankLedgerFields(): Pick<
   | 'expenseCategory'
   | 'idempotencyKey'
   | 'counterpartyAccountId'
+  | 'tagIds'
 > {
   return {
     capitalFlow: null,
@@ -98,6 +100,7 @@ export function blankLedgerFields(): Pick<
     expenseCategory: null,
     idempotencyKey: null,
     counterpartyAccountId: null,
+    tagIds: [],
   };
 }
 
@@ -601,6 +604,7 @@ export function createCapitalMovement(
     expenseCategory: input.kind === 'withdrawal' ? (input.expenseCategory ?? null) : null,
     idempotencyKey: input.idempotencyKey,
     counterpartyAccountId: null,
+    tagIds: [],
   };
 
   const nextTransactions = [...books.transactions, transaction];
@@ -628,13 +632,18 @@ export function updateCapitalMovement(
   });
   if (created.duplicate) return created;
 
+  const preserved: FinanceTransaction = { ...created.value, tagIds: current.tagIds };
+  const withTags: FinanceBooks = {
+    ...created.books,
+    transactions: created.books.transactions.map((item) => (item.id === preserved.id ? preserved : item)),
+  };
   const account = requireAnyAccount(books, current.accountId);
-  assertNoOverdraw(account, books.transactions, created.books.transactions, current.date);
-  const nextAccount = created.books.accounts.find((item) => item.id === input.accountId);
+  assertNoOverdraw(account, books.transactions, withTags.transactions, current.date);
+  const nextAccount = withTags.accounts.find((item) => item.id === input.accountId);
   if (nextAccount) {
-    assertNoOverdraw(nextAccount, books.transactions, created.books.transactions, input.date);
+    assertNoOverdraw(nextAccount, books.transactions, withTags.transactions, input.date);
   }
-  return created;
+  return { ...created, value: preserved, books: withTags };
 }
 
 export function deleteTransaction(books: FinanceBooks, transactionId: string): LedgerResult<string> {
@@ -724,6 +733,7 @@ function buildTransfer(
       expenseCategory: null,
       idempotencyKey: `${input.idempotencyKey}:debit`,
       counterpartyAccountId: to.id,
+      tagIds: [],
     },
     {
       id: createFinanceId(),
@@ -742,6 +752,7 @@ function buildTransfer(
       expenseCategory: null,
       idempotencyKey: `${input.idempotencyKey}:credit`,
       counterpartyAccountId: from.id,
+      tagIds: [],
     },
   ];
 
@@ -763,6 +774,7 @@ function buildTransfer(
       expenseCategory: null,
       idempotencyKey: `${input.idempotencyKey}:fee`,
       counterpartyAccountId: to.id,
+      tagIds: [],
     });
   }
 
@@ -869,6 +881,7 @@ export function createRegularTransaction(
     date,
     createdAt: stamp(),
     ...blankLedgerFields(),
+    tagIds: normalizeAssignedTagIds(input.tagIds),
   };
 
   return commit(books, { ...books, transactions: [transaction, ...books.transactions] }, transaction);
@@ -897,6 +910,7 @@ export function updateRegularTransaction(
     category: input.category,
     description: input.description?.trim() ?? '',
     date,
+    tagIds: input.tagIds === undefined ? current.tagIds : normalizeAssignedTagIds(input.tagIds),
   };
 
   const nextTransactions = books.transactions.map((item) =>

@@ -37,7 +37,7 @@ export const useStore = create<AppStore>()(
       }),
       {
         name: 'mindhaven-storage',
-        version: 2,
+        version: 3,
         migrate: (persistedState) => {
           const state = normalizePersistedFinanceState(
             (persistedState ?? {}) as Record<string, unknown>

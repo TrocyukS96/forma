@@ -1,4 +1,5 @@
 import type { FinanceCategoryRecord, FinanceCategoryWriteInput, StoredFinanceCategory } from '@/entities/finance/model/finance-category';
+import type { FinanceTagRecord, FinanceTagWriteInput, StoredFinanceTag } from '@/entities/finance/model/finance-tag';
 import type {
   AccountPurpose,
   CategoryBreakdownItem,
@@ -36,6 +37,10 @@ import {
   restoreFinanceCategoryRequest,
   updateFinanceAccountRequest,
   updateFinanceCategoryRequest,
+  createFinanceTagRequest,
+  updateFinanceTagRequest,
+  archiveFinanceTagRequest,
+  restoreFinanceTagRequest,
   updateFinanceGoalRequest,
   updateFinanceTransactionRequest,
   updateFinanceTransferRequest,
@@ -80,6 +85,14 @@ import {
   transactionCategoryError,
   upsertStoredCategory,
 } from '@/shared/lib/finance/finance-category-rules';
+import {
+  applyArchiveTag,
+  applyCreateTag,
+  applyRestoreTag,
+  applyUpdateTag,
+  resolveTransactionTags,
+  upsertStoredTag,
+} from '@/shared/lib/finance/finance-tag-rules';
 import { StateCreator } from 'zustand';
 import type { AppStore } from '../store-config';
 
@@ -91,6 +104,8 @@ export interface FinanceSlice {
   financeCapitalGoals: FinanceCapitalGoal[];
   financeCategories: StoredFinanceCategory[];
   financeCategoryOwnerId: string | null;
+  financeTags: StoredFinanceTag[];
+  financeTagOwnerId: string | null;
   financeApiEnabled: boolean;
   selectedAccountId: string | null;
   financePeriod: FinancePeriod;
@@ -133,6 +148,11 @@ export interface FinanceSlice {
   updateFinanceCategory: (id: string, input: FinanceCategoryWriteInput) => Promise<FinanceCategoryRecord>;
   archiveFinanceCategory: (id: string) => Promise<FinanceCategoryRecord>;
   restoreFinanceCategory: (id: string) => Promise<FinanceCategoryRecord>;
+  replaceFinanceTags: (tags: StoredFinanceTag[], ownerId: string | null) => void;
+  createFinanceTag: (input: FinanceTagWriteInput) => Promise<FinanceTagRecord>;
+  updateFinanceTag: (id: string, input: FinanceTagWriteInput) => Promise<FinanceTagRecord>;
+  archiveFinanceTag: (id: string) => Promise<FinanceTagRecord>;
+  restoreFinanceTag: (id: string) => Promise<FinanceTagRecord>;
   openAccountForm: (purpose?: AccountPurpose) => void;
   openAccountFormForEdit: (id: string) => void;
   closeAccountForm: () => void;
@@ -150,6 +170,8 @@ export const createFinanceSlice: StateCreator<AppStore, [], [], FinanceSlice> = 
   financeCapitalGoals: [],
   financeCategories: [],
   financeCategoryOwnerId: null,
+  financeTags: [],
+  financeTagOwnerId: null,
   financeApiEnabled: false,
   selectedAccountId: null,
   financePeriod: 'week',
@@ -212,16 +234,19 @@ export const createFinanceSlice: StateCreator<AppStore, [], [], FinanceSlice> = 
 
   addFinanceTransaction: async (input) => {
     assertTransactionCategory(get, input, 'create', null);
-    await commitFinance(get, set, () => createFinanceTransactionRequest(input), (books) =>
-      createRegularTransaction(books, input)
+    const tagIds = assertTransactionTags(get, input.tagIds, 'create', []);
+    await commitFinance(get, set, () => createFinanceTransactionRequest({ ...input, tagIds }), (books) =>
+      createRegularTransaction(books, { ...input, tagIds })
     );
   },
 
   updateFinanceTransaction: async (id, input) => {
     const previous = get().financeTransactions.find((transaction) => transaction.id === id);
     assertTransactionCategory(get, input, 'update', previous?.category ?? null);
-    await commitFinance(get, set, () => updateFinanceTransactionRequest(id, input), (books) =>
-      updateRegularTransaction(books, id, input)
+    const tagIds = assertTransactionTags(get, input.tagIds, 'update', previous?.tagIds ?? []);
+    const nextInput = input.tagIds === undefined ? input : { ...input, tagIds };
+    await commitFinance(get, set, () => updateFinanceTransactionRequest(id, nextInput), (books) =>
+      updateRegularTransaction(books, id, nextInput)
     );
   },
 
@@ -339,6 +364,52 @@ export const createFinanceSlice: StateCreator<AppStore, [], [], FinanceSlice> = 
     );
   },
 
+  replaceFinanceTags: (tags, ownerId) => set({ financeTags: tags, financeTagOwnerId: ownerId }),
+
+  createFinanceTag: async (input) => {
+    if (await shouldUseFinanceApi()) {
+      const tag = await createFinanceTagRequest(input);
+      set((state) => ({ financeTags: upsertStoredTag(state.financeTags, tag) }));
+      return tag;
+    }
+    return commitLocalTag(get, set, (stored) =>
+      applyCreateTag(stored, input, { id: createFinanceId(), now: new Date().toISOString() })
+    );
+  },
+
+  updateFinanceTag: async (id, input) => {
+    if (await shouldUseFinanceApi()) {
+      const tag = await updateFinanceTagRequest(id, input);
+      set((state) => ({ financeTags: upsertStoredTag(state.financeTags, tag) }));
+      return tag;
+    }
+    return commitLocalTag(get, set, (stored) =>
+      applyUpdateTag(stored, id, input, { now: new Date().toISOString() })
+    );
+  },
+
+  archiveFinanceTag: async (id) => {
+    if (await shouldUseFinanceApi()) {
+      const tag = await archiveFinanceTagRequest(id);
+      set((state) => ({ financeTags: upsertStoredTag(state.financeTags, tag) }));
+      return tag;
+    }
+    return commitLocalTag(get, set, (stored) =>
+      applyArchiveTag(stored, id, { now: new Date().toISOString() })
+    );
+  },
+
+  restoreFinanceTag: async (id) => {
+    if (await shouldUseFinanceApi()) {
+      const tag = await restoreFinanceTagRequest(id);
+      set((state) => ({ financeTags: upsertStoredTag(state.financeTags, tag) }));
+      return tag;
+    }
+    return commitLocalTag(get, set, (stored) =>
+      applyRestoreTag(stored, id, { now: new Date().toISOString() })
+    );
+  },
+
   openAccountForm: (purpose = 'REGULAR') =>
     set({ isAccountFormOpen: true, editingAccountId: null, accountFormPurpose: purpose }),
   openAccountFormForEdit: (id) => {
@@ -396,6 +467,37 @@ function commitLocalCategory(
   const resolved = resolveFinanceCategories(result.stored).find((category) => category.key === result.category.key);
   if (!resolved) throw new FinanceRuleError('CATEGORY_NOT_FOUND');
   return resolved;
+}
+
+function commitLocalTag(
+  get: () => AppStore,
+  set: (partial: Partial<AppStore>) => void,
+  mutate: (stored: StoredFinanceTag[]) => ReturnType<typeof applyCreateTag>
+): FinanceTagRecord {
+  const result = mutate(get().financeTags);
+  if (!result.ok) throw new FinanceRuleError(result.code);
+  set({ financeTags: result.stored });
+  return { ...result.tag, transactionCount: tagUsageFrom(get().financeTransactions, result.tag.id) };
+}
+
+function tagUsageFrom(transactions: FinanceTransaction[], tagId: string): number {
+  return transactions.reduce((count, transaction) => count + (transaction.tagIds?.includes(tagId) ? 1 : 0), 0);
+}
+
+function assertTransactionTags(
+  get: () => AppStore,
+  tagIds: unknown,
+  mode: 'create' | 'update',
+  previousTagIds: readonly string[]
+): string[] {
+  const resolved = resolveTransactionTags({
+    tagIds,
+    mode,
+    previousTagIds,
+    tags: get().financeTags,
+  });
+  if (!resolved.ok) throw new FinanceRuleError(resolved.code);
+  return resolved.tagIds;
 }
 
 function assertTransactionCategory(

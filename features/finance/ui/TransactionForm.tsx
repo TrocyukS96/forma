@@ -5,9 +5,12 @@ import type {
   TransactionType,
 } from '@/entities/finance/model/types';
 import { FinanceCategoryFormModal } from '@/features/finance/ui/FinanceCategoryFormModal';
+import { FinanceTagFormModal } from '@/features/finance/ui/FinanceTagFormModal';
+import { FinanceTagSelect } from '@/features/finance/ui/tags/FinanceTagSelect';
 import { useFinanceCategories } from '@/features/finance/lib/use-finance-categories';
 import { financeErrorText } from '@/features/finance/lib/finance-error-text';
 import { selectableFinanceCategories } from '@/shared/lib/finance/finance-category-rules';
+import { formatClockTime } from '@/features/finance/lib/format-transaction-moment';
 import {
   buildTransactionFormValues,
   orderAccountsDefaultFirst,
@@ -48,7 +51,9 @@ export function TransactionForm({ type, transaction = null, onSuccess }: Transac
     updateFinanceTransaction,
   } = useStore();
   const { categories: allCategories, appearance } = useFinanceCategories();
+  const financeTags = useStore((state) => state.financeTags);
   const [categoryFormOpen, setCategoryFormOpen] = useState(false);
+  const [tagFormOpen, setTagFormOpen] = useState(false);
   const categories = selectableFinanceCategories(
     allCategories,
     type,
@@ -81,7 +86,17 @@ export function TransactionForm({ type, transaction = null, onSuccess }: Transac
     transaction?.description ?? initialValues.description
   );
   const [date, setDate] = useState(transaction?.date ?? initialValues.date);
+  const [tagIds, setTagIds] = useState<string[]>(transaction?.tagIds ?? []);
   const [loading, setLoading] = useState(false);
+  const [clock, setClock] = useState(() => new Date());
+
+  useEffect(() => {
+    if (isEditing) return;
+    const timer = window.setInterval(() => setClock(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, [isEditing]);
+
+  const recordedTime = isEditing ? formatClockTime(transaction?.createdAt) : formatClockTime(clock);
 
   useEffect(() => {
     if (isEditing || accountTouched || draftAccountId) return;
@@ -112,6 +127,7 @@ export function TransactionForm({ type, transaction = null, onSuccess }: Transac
       category,
       description,
       date,
+      tagIds,
     };
 
     try {
@@ -123,6 +139,7 @@ export function TransactionForm({ type, transaction = null, onSuccess }: Transac
         toast.success(type === 'expense' ? t('expenseAdded') : t('incomeAdded'));
         setAmount('');
         setDescription('');
+        setTagIds([]);
       }
       onSuccess?.();
     } catch (error) {
@@ -202,6 +219,16 @@ export function TransactionForm({ type, transaction = null, onSuccess }: Transac
       </div>
 
       <div className="space-y-2">
+        <Label>{t('tags.field')}</Label>
+        <FinanceTagSelect tags={financeTags} selectedIds={tagIds} onChange={setTagIds} onCreate={() => setTagFormOpen(true)} />
+        <FinanceTagFormModal
+          open={tagFormOpen}
+          onOpenChange={setTagFormOpen}
+          onSaved={(created) => setTagIds((current) => (current.includes(created.id) ? current : [...current, created.id]))}
+        />
+      </div>
+
+      <div className="space-y-2">
         <Label htmlFor="amount">{t('amount')}</Label>
         <Input
           id="amount"
@@ -217,7 +244,7 @@ export function TransactionForm({ type, transaction = null, onSuccess }: Transac
 
       <div className="space-y-2">
         <Label htmlFor="date">{t('date')}</Label>
-        <TransactionDateField id="date" value={date} onChange={setDate} />
+        <TransactionDateField id="date" value={date} onChange={setDate} time={recordedTime} />
       </div>
 
       <div className="space-y-2">

@@ -1,7 +1,8 @@
 'use client';
 
 import type { StoredFinanceCategory } from '@/entities/finance/model/finance-category';
-import type { FinanceBooks, FinanceTransaction, FinanceTransfer } from '@/entities/finance/model/types';
+import type { StoredFinanceTag } from '@/entities/finance/model/finance-tag';
+import type { FinanceBooks, FinanceTransaction, FinanceTransfer, TransactionType } from '@/entities/finance/model/types';
 import { CURRENCY_SYMBOLS } from '@/entities/finance/model/categories';
 import { convertCurrency } from '@/entities/finance/lib/currency-converter';
 import { useFinanceSync } from '@/features/finance/hooks/use-finance-sync';
@@ -13,9 +14,14 @@ import { AccountDeleteButton } from '@/features/finance/ui/AccountDeleteButton';
 import { AccountSettingsModal } from '@/features/finance/ui/AccountSettingsModal';
 import { useStoreHydrated } from '@/shared/hooks/use-store-hydrated';
 import { isRegularAccount } from '@/shared/lib/finance/capital-ledger';
-import { FinanceCategoriesPanel } from '@/features/finance/ui/categories/FinanceCategoriesPanel';
+import { FinanceDirectoriesPanel } from '@/features/finance/ui/tags/FinanceDirectoriesPanel';
+import { FinanceTagBreakdown } from '@/features/finance/ui/tags/FinanceTagBreakdown';
+import { FinanceTagFilter } from '@/features/finance/ui/tags/FinanceTagFilter';
+import { TransactionTagList } from '@/features/finance/ui/tags/TransactionTagList';
+import { formatTransactionMoment } from '@/features/finance/lib/format-transaction-moment';
 import { useFinanceCategories } from '@/features/finance/lib/use-finance-categories';
 import { filterByCategoryKey } from '@/shared/lib/finance/finance-category-rules';
+import { filterTransactionsByTags, summarizeFinanceTags, type TagFilterMode } from '@/shared/lib/finance/finance-tag-rules';
 import { CapitalTab } from '@/features/finance/ui/capital/CapitalTab';
 import { TransferDialog } from '@/features/finance/ui/capital/TransferDialog';
 import {
@@ -61,11 +67,12 @@ import { ru, enUS } from 'date-fns/locale';
 interface FinancePageProps {
   initialBooks?: FinanceBooks | null;
   initialCategories?: StoredFinanceCategory[] | null;
+  initialTags?: StoredFinanceTag[] | null;
 }
 
-export function FinancePage({ initialBooks = null, initialCategories = null }: FinancePageProps) {
+export function FinancePage({ initialBooks = null, initialCategories = null, initialTags = null }: FinancePageProps) {
   const hydrated = useStoreHydrated();
-  useFinanceSync({ initialBooks, initialCategories });
+  useFinanceSync({ initialBooks, initialCategories, initialTags });
   const { categories, appearance } = useFinanceCategories();
   const { rates, loading: ratesLoading, error: ratesError } = useExchangeRates();
 
@@ -80,6 +87,7 @@ export function FinancePage({ initialBooks = null, initialCategories = null }: F
     setFinanceViewType,
     displayCurrency,
     setDisplayCurrency,
+    financeTags,
     openAccountForm,
     openAccountFormForEdit,
     openTransactionForm,
@@ -96,6 +104,9 @@ export function FinancePage({ initialBooks = null, initialCategories = null }: F
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [tab, setTab] = useState<'overview' | 'capital' | 'directories'>('overview');
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+  const [tagIds, setTagIds] = useState<string[]>([]);
+  const [tagMode, setTagMode] = useState<TagFilterMode>('any');
+  const [tagAnalyticsType, setTagAnalyticsType] = useState<TransactionType>('expense');
   const [transfer, setTransfer] = useState<FinanceTransfer | null | false>(false);
 
   const regularAccounts = useMemo(
@@ -126,9 +137,14 @@ export function FinancePage({ initialBooks = null, initialCategories = null }: F
     [scopedTransactions, financePeriod, referenceDate]
   );
 
-  const filteredPeriodTransactions = useMemo(
+  const categoryScopedTransactions = useMemo(
     () => filterByCategoryKey(periodTransactions, categoryFilter),
     [periodTransactions, categoryFilter]
+  );
+
+  const filteredPeriodTransactions = useMemo(
+    () => filterTransactionsByTags(categoryScopedTransactions, tagMode === 'untagged' || tagIds.length > 0 ? { tagIds, mode: tagMode } : null),
+    [categoryScopedTransactions, tagIds, tagMode]
   );
 
   const categoryFilterOptions = useMemo(() => {
@@ -164,6 +180,22 @@ export function FinancePage({ initialBooks = null, initialCategories = null }: F
     regularAccounts,
     displayCurrency,
   ]);
+
+  const tagReport = useMemo(
+    () =>
+      summarizeFinanceTags({
+        transactions: categoryScopedTransactions,
+        accounts: financeAccounts,
+        tags: financeTags,
+        type: tagAnalyticsType,
+        currency: displayCurrency,
+        rates,
+      }),
+    [categoryScopedTransactions, financeAccounts, financeTags, tagAnalyticsType, displayCurrency, rates]
+  );
+
+  const formatReportAmount = (amount: number) =>
+    `${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${displaySymbol}`;
 
   const periodTotal = useMemo(
     () => breakdown.reduce((sum, item) => sum + item.amount, 0),
@@ -244,7 +276,20 @@ export function FinancePage({ initialBooks = null, initialCategories = null }: F
     return filterTransactionsByPeriod(otherTransactions, financePeriod, referenceDate).length > 0;
   }, [financeTransactions, selectedAccountId, financeViewType, financePeriod, referenceDate]);
 
-  const recentTransactions = visibleTransactions.filter((transaction) => !transaction.capitalFlow).slice(0, 10);
+  const recentTransactions = useMemo(
+    () =>
+      [...visibleTransactions]
+        .filter((transaction) => !transaction.capitalFlow)
+        .sort((left, right) => {
+          if (left.date !== right.date) return left.date < right.date ? 1 : -1;
+          const leftCreated = left.createdAt ?? '';
+          const rightCreated = right.createdAt ?? '';
+          if (leftCreated !== rightCreated) return leftCreated < rightCreated ? 1 : -1;
+          return left.id < right.id ? 1 : -1;
+        })
+        .slice(0, 10),
+    [visibleTransactions]
+  );
 
   if (!hydrated) {
     return (
@@ -303,7 +348,7 @@ export function FinancePage({ initialBooks = null, initialCategories = null }: F
       />
 
       {tab === 'directories' ? (
-        <FinanceCategoriesPanel />
+        <FinanceDirectoriesPanel />
       ) : tab === 'capital' ? (
         <CapitalTab onOpenTransfer={(next) => setTransfer(next ?? null)} />
       ) : regularAccounts.length === 0 ? (
@@ -409,9 +454,11 @@ export function FinancePage({ initialBooks = null, initialCategories = null }: F
           onChange={(value) => {
             setFinanceViewType(value);
             setCategoryFilter(null);
+            setTagAnalyticsType(value);
           }}
         />
 
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
         <Select
           value={categoryFilter ?? 'all'}
           onValueChange={(value) => setCategoryFilter(value === 'all' ? null : value)}
@@ -428,6 +475,16 @@ export function FinancePage({ initialBooks = null, initialCategories = null }: F
             ))}
           </SelectContent>
         </Select>
+        <FinanceTagFilter
+          tags={financeTags}
+          tagIds={tagIds}
+          mode={tagMode}
+          onChange={(next) => {
+            setTagIds(next.tagIds);
+            setTagMode(next.mode);
+          }}
+        />
+        </div>
       </div>
 
       <Card>
@@ -489,6 +546,13 @@ export function FinancePage({ initialBooks = null, initialCategories = null }: F
             </p>
           )}
 
+          <FinanceTagBreakdown
+            type={tagAnalyticsType}
+            onTypeChange={setTagAnalyticsType}
+            report={tagReport}
+            formatAmount={formatReportAmount}
+          />
+
           {breakdown.length === 0 && !hiddenOnOtherAccounts && (
             <p className="py-6 text-center text-sm text-muted-foreground">{t('noDataForPeriod')}</p>
           )}
@@ -542,8 +606,16 @@ export function FinancePage({ initialBooks = null, initialCategories = null }: F
                     {tx.description && (
                       <p className="truncate text-sm text-muted-foreground">{tx.description}</p>
                     )}
-                    <p className="text-xs text-muted-foreground">
-                      {tx.date}
+                    <TransactionTagList
+                      tagIds={tx.tagIds}
+                      tags={financeTags}
+                      onSelect={(tagId) => {
+                        setTagIds([tagId]);
+                        setTagMode('any');
+                      }}
+                    />
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      {formatTransactionMoment(tx, dateLocale)}
                       {account ? ` · ${account.name}` : ''}
                     </p>
                   </div>

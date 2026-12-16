@@ -136,6 +136,10 @@ export function timeTrackingErrorText(t: ReturnType<typeof useTranslations<'time
     case 'LIFE_AREA_ICON_INVALID':
     case 'LIFE_AREA_PROTECTED':
     case 'LIFE_AREA_IN_USE':
+    case 'GOAL_BOUNDS_REQUIRED':
+    case 'GOAL_BOUNDS_INVALID':
+    case 'GOAL_NOT_FOUND':
+    case 'GOAL_ALREADY_EXISTS':
       return t(`errors.${error.code}`);
     default:
       return t('errors.generic');

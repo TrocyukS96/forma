@@ -33,6 +33,10 @@ export const TIME_TRACKING_ERROR_CODES = [
   'LIFE_AREA_ICON_INVALID',
   'LIFE_AREA_PROTECTED',
   'LIFE_AREA_IN_USE',
+  'GOAL_BOUNDS_REQUIRED',
+  'GOAL_BOUNDS_INVALID',
+  'GOAL_NOT_FOUND',
+  'GOAL_ALREADY_EXISTS',
 ] as const;
 
 export type TimeTrackingErrorCode = (typeof TIME_TRACKING_ERROR_CODES)[number];
@@ -95,7 +99,8 @@ export function timeTrackingStatus(code: TimeTrackingErrorCode): number {
     code === 'PROJECT_NOT_FOUND' ||
     code === 'TASK_NOT_FOUND' ||
     code === 'LOCAL_TASK_NOT_FOUND' ||
-    code === 'LIFE_AREA_NOT_FOUND'
+    code === 'LIFE_AREA_NOT_FOUND' ||
+    code === 'GOAL_NOT_FOUND'
   ) {
     return 404;
   }
@@ -107,7 +112,8 @@ export function timeTrackingStatus(code: TimeTrackingErrorCode): number {
     code === 'INTERVAL_OVERLAP' ||
     code === 'ACTIVE_ENTRY_LOCKED' ||
     code === 'LIFE_AREA_IN_USE' ||
-    code === 'LIFE_AREA_TITLE_TAKEN'
+    code === 'LIFE_AREA_TITLE_TAKEN' ||
+    code === 'GOAL_ALREADY_EXISTS'
   ) {
     return 409;
   }

@@ -77,6 +77,7 @@ model User {
   lifeAreas      LifeArea[]
   timeEntries    TimeEntry[]
   timeTrackingRequests TimeTrackingRequest[]
+  lifeAreaTimeGoals LifeAreaTimeGoal[]
 }
 
 model Account {
@@ -1173,9 +1174,29 @@ model LifeArea {
   updatedAt        DateTime  @updatedAt
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   timeEntries TimeEntry[]
+  timeGoals   LifeAreaTimeGoal[]
 
   @@unique([userId, key])
   @@index([userId])
+}
+
+/// Optional weekly time target for one life area. TimeEntry remains the source of tracked time.
+/// Bounds are whole seconds. At least one bound is required, both are within 168 hours,
+/// and maxSeconds is not below minSeconds. Those checks live in SQL because Prisma cannot model them.
+model LifeAreaTimeGoal {
+  id         String   @id @default(cuid())
+  userId     String
+  lifeAreaId String
+  minSeconds Int?
+  maxSeconds Int?
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lifeArea   LifeArea @relation(fields: [lifeAreaId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lifeAreaId])
+  @@index([lifeAreaId])
 }
 
 /// One interval of tracked activity. An open row has endedAt = null.

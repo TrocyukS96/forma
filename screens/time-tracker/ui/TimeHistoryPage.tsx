@@ -39,6 +39,7 @@ import {
 import { Input } from '@/shared/ui/input';
 import { MoreHorizontal, Plus } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 const presets: HistoryPreset[] = ['today', 'yesterday', 'thisWeek', 'lastWeek', 'thisMonth', 'custom'];
@@ -51,10 +52,28 @@ export function TimeHistoryPage() {
   const planner = useServerPlannerOptions(Boolean(tracking.userId));
   const timeZone = useSyncExternalStore(() => () => undefined, () => browserTimeZone(), () => null);
   const today = timeZone ? calendarDateOfInstant(new Date(), timeZone) : null;
-  const [preset, setPreset] = useState<HistoryPreset>('today');
-  const [customFrom, setCustomFrom] = useState('');
-  const [customTo, setCustomTo] = useState('');
-  const [lifeAreaIds, setLifeAreaIds] = useState<string[]>([]);
+  const searchParams = useSearchParams();
+  const presetFromUrl = searchParams.get('preset');
+  const [preset, setPreset] = useState<HistoryPreset>(() => {
+    if (
+      presetFromUrl === 'today' ||
+      presetFromUrl === 'yesterday' ||
+      presetFromUrl === 'thisWeek' ||
+      presetFromUrl === 'lastWeek' ||
+      presetFromUrl === 'thisMonth' ||
+      presetFromUrl === 'custom'
+    ) {
+      return presetFromUrl;
+    }
+    if (searchParams.get('dateFrom') && searchParams.get('dateTo')) return 'custom';
+    return 'today';
+  });
+  const [customFrom, setCustomFrom] = useState(searchParams.get('dateFrom') ?? '');
+  const [customTo, setCustomTo] = useState(searchParams.get('dateTo') ?? '');
+  const [lifeAreaIds, setLifeAreaIds] = useState<string[]>(() => {
+    const lifeAreaId = searchParams.get('lifeAreaId');
+    return lifeAreaId ? [lifeAreaId] : [];
+  });
   const [projectIds, setProjectIds] = useState<string[]>([]);
   const [taskId, setTaskId] = useState('');
   const [source, setSource] = useState<'' | 'TIMER' | 'MANUAL'>('');

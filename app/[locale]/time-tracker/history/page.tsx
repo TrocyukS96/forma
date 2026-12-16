@@ -1,5 +1,10 @@
 import { TimeHistoryPage } from '@/screens/time-tracker/ui/TimeHistoryPage';
+import { Suspense } from 'react';
 
 export default function Page() {
-  return <TimeHistoryPage />;
+  return (
+    <Suspense fallback={null}>
+      <TimeHistoryPage />
+    </Suspense>
+  );
 }

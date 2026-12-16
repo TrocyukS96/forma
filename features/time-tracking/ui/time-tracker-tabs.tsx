@@ -8,10 +8,12 @@ export function TimeTrackerTabs() {
   const pathname = usePathname();
   const t = useTranslations('timeTracker');
   const history = pathname === '/time-tracker/history' || pathname.startsWith('/time-tracker/history/');
+  const analytics = pathname === '/time-tracker/analytics' || pathname.startsWith('/time-tracker/analytics/');
   const areas = pathname === '/time-tracker/life-areas' || pathname.startsWith('/time-tracker/life-areas/');
   const tabs = [
-    { href: '/time-tracker' as const, label: t('tabs.timer'), selected: !history && !areas },
+    { href: '/time-tracker' as const, label: t('tabs.timer'), selected: !history && !analytics && !areas },
     { href: '/time-tracker/history' as const, label: t('tabs.history'), selected: history },
+    { href: '/time-tracker/analytics' as const, label: t('tabs.analytics'), selected: analytics },
     { href: '/time-tracker/life-areas' as const, label: t('tabs.lifeAreas'), selected: areas },
   ];
 

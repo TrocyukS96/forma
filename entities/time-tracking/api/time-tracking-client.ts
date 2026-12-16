@@ -1,3 +1,6 @@
+import type { AnalyticsGranularity, AnalyticsPreset } from '@/shared/lib/time-tracking/analytics-period';
+import type { TimeAnalyticsResponse } from '@/shared/lib/time-tracking/analytics';
+import type { LifeAreaGoalList, LifeAreaGoalView } from '@/shared/lib/time-tracking/life-area-goal-progress';
 import type { LifeAreaView } from '@/shared/lib/time-tracking/life-areas';
 import type { DailyTimeSummary } from '@/shared/lib/time-tracking/time-entry-stats';
 import type { TimeEntryView } from '@/shared/lib/time-tracking/time-tracking-error';
@@ -208,6 +211,43 @@ export function stopTimer(id: string, idempotencyKey: string): Promise<TimeTrack
 
 export function switchTimer(body: StartTimerBody & { expectedActiveId: string }): Promise<TimeTrackingResult> {
   return request('/api/time-tracking/switch', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function fetchTimeAnalytics(params: {
+  preset: AnalyticsPreset;
+  timeZone: string;
+  granularity?: AnalyticsGranularity | 'auto';
+  dateFrom?: string;
+  dateTo?: string;
+}): Promise<TimeAnalyticsResponse> {
+  const query = new URLSearchParams({ preset: params.preset, timeZone: params.timeZone });
+  if (params.granularity) query.set('granularity', params.granularity);
+  if (params.dateFrom) query.set('dateFrom', params.dateFrom);
+  if (params.dateTo) query.set('dateTo', params.dateTo);
+  return request(`/api/time-tracking/analytics?${query.toString()}`);
+}
+
+export interface LifeAreaGoalBody {
+  lifeAreaId?: string;
+  minSeconds: number | null;
+  maxSeconds: number | null;
+  isActive?: boolean;
+}
+
+export function fetchLifeAreaGoals(timeZone: string): Promise<LifeAreaGoalList> {
+  return request(`/api/time-tracking/goals?timeZone=${encodeURIComponent(timeZone)}`);
+}
+
+export function createLifeAreaGoal(body: LifeAreaGoalBody & { lifeAreaId: string }): Promise<{ goal: LifeAreaGoalView; serverNow: string }> {
+  return request('/api/time-tracking/goals', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function updateLifeAreaGoal(id: string, body: LifeAreaGoalBody): Promise<{ goal: LifeAreaGoalView; serverNow: string }> {
+  return request(`/api/time-tracking/goals/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export function deleteLifeAreaGoal(id: string): Promise<{ deleted: true; serverNow: string }> {
+  return request(`/api/time-tracking/goals/${id}`, { method: 'DELETE' });
 }
 
 export function resumeTimer(

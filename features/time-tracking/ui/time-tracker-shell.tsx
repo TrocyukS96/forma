@@ -8,7 +8,7 @@ export function TimeTrackerShell({ children, wide = false }: { children: React.R
   const t = useTranslations('timeTracker');
 
   return (
-    <div className={cn('mx-auto flex w-full flex-col gap-4', wide ? 'max-w-5xl' : 'max-w-3xl')}>
+    <div className={cn('mx-auto flex w-full flex-col gap-4', wide ? 'max-w-6xl' : 'max-w-3xl')}>
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">{t('title')}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{t('subtitle')}</p>

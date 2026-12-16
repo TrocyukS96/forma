@@ -15,6 +15,7 @@ import {
   Leaf,
   Mountain,
   PanelLeftClose,
+  Timer,
   Shield,
   Sprout,
   User,
@@ -24,20 +25,21 @@ import {
 import { AppLogo } from '@/shared/ui/app-logo';
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
-import { UI_HIDDEN_FEATURES, type FeatureKey } from '@/shared/config/features';
+import { NAV_HIDDEN_FEATURES, UI_HIDDEN_FEATURES, type FeatureKey } from '@/shared/config/features';
 import { ThemeToggle } from './theme-toggle';
 
 const primaryItems: {
   id: string;
   labelKey: string;
   icon: typeof Home;
-  href: '/' | '/goals' | '/projects' | '/tasks' | '/habits' | '/ascent' | '/journal' | '/rewards';
+  href: '/' | '/goals' | '/projects' | '/tasks' | '/time-tracker' | '/habits' | '/ascent' | '/journal' | '/rewards';
   feature: FeatureKey;
 }[] = [
   { id: 'dashboard', labelKey: 'dashboard', icon: Home, href: '/', feature: 'dashboard' },
   { id: 'goals', labelKey: 'goals', icon: Sprout, href: '/goals', feature: 'goals' },
   { id: 'projects', labelKey: 'projects', icon: Briefcase, href: '/projects', feature: 'projects' },
   { id: 'tasks', labelKey: 'tasks', icon: Footprints, href: '/tasks', feature: 'tasks' },
+  { id: 'timeTracker', labelKey: 'timeTracker', icon: Timer, href: '/time-tracker', feature: 'time_tracker' },
   { id: 'habits', labelKey: 'habits', icon: Leaf, href: '/habits', feature: 'habits' },
   { id: 'ascent', labelKey: 'ascent', icon: Mountain, href: '/ascent', feature: 'ascent' },
   { id: 'journal', labelKey: 'journal', icon: BookOpen, href: '/journal', feature: 'journal' },
@@ -90,6 +92,7 @@ export function Sidebar({
       primaryItems.filter(
         (item) =>
           !UI_HIDDEN_FEATURES.has(item.feature) &&
+          !NAV_HIDDEN_FEATURES.has(item.feature) &&
           getAccessibleFeatures([item.feature]).includes(item.feature)
       ),
     [getAccessibleFeatures]
@@ -99,6 +102,7 @@ export function Sidebar({
       secondaryItems.filter(
         (item) =>
           !UI_HIDDEN_FEATURES.has(item.feature) &&
+          !NAV_HIDDEN_FEATURES.has(item.feature) &&
           getAccessibleFeatures([item.feature]).includes(item.feature)
       ),
     [getAccessibleFeatures]

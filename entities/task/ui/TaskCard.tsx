@@ -27,6 +27,7 @@ import {
 import { useLocale, useTranslations } from 'next-intl';
 import { ItemTypeBadge } from '@/shared/ui/item-type-badge';
 import { KanbanItemDragHandle, useKanbanItemSortable } from '@/shared/ui/kanban-item-sortable';
+import { TaskTimerButton } from '@/features/time-tracking/ui/task-timer-button';
 import { getTaskPriorityStyle } from '../lib/get-task-priority-style';
 
 interface TaskCardProps {
@@ -185,6 +186,7 @@ export function TaskCard({
             ) : null}
           </div>
           <div className="flex shrink-0 items-center gap-1 self-start">
+            <TaskTimerButton title={task.title} taskId={task.id} projectId={task.projectId} />
             {priorityBadge}
             {menu}
           </div>
@@ -217,7 +219,10 @@ export function TaskCard({
                   className="h-5 shrink-0 px-1.5 text-[10px] font-normal"
                 />
               )}
-              <div className="ml-auto">{menu}</div>
+              <div className="ml-auto flex items-center gap-1">
+                <TaskTimerButton title={task.title} taskId={task.id} projectId={task.projectId} />
+                {menu}
+              </div>
             </div>
 
             <p

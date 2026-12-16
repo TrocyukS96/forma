@@ -5,6 +5,7 @@ export const FEATURE_KEYS = [
   'goals',
   'projects',
   'tasks',
+  'time_tracker',
   'journal',
   'habits',
   'ascent',
@@ -64,6 +65,14 @@ export const FEATURES: Record<FeatureKey, FeatureDefinition> = {
   },
   tasks: {
     key: 'tasks',
+    category: 'core',
+    minRole: 'GUEST',
+    requiresSubscription: false,
+    adminToggleable: true,
+    defaultEnabled: true,
+  },
+  time_tracker: {
+    key: 'time_tracker',
     category: 'core',
     minRole: 'GUEST',
     requiresSubscription: false,
@@ -181,6 +190,7 @@ export const NAV_FEATURE_KEYS: FeatureKey[] = [
   'goals',
   'projects',
   'tasks',
+  'time_tracker',
   'journal',
   'habits',
   'ascent',
@@ -189,6 +199,13 @@ export const NAV_FEATURE_KEYS: FeatureKey[] = [
 
 /** Features hidden from navigation and direct page access (code kept for later). */
 export const UI_HIDDEN_FEATURES: ReadonlySet<FeatureKey> = new Set(['tables', 'gamification']);
+
+/**
+ * Sidebar-only visibility. Direct routes, APIs, and server checks stay unchanged.
+ * Remove `ascent` from this set to show Восхождение / Ascent in the sidebar again.
+ * Setting: `NAV_HIDDEN_FEATURES` in `shared/config/features.ts`.
+ */
+export const NAV_HIDDEN_FEATURES: ReadonlySet<FeatureKey> = new Set(['ascent']);
 
 /**
  * Ascent stays off in production until the stored flag is enabled.

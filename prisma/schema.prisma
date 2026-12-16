@@ -74,6 +74,9 @@ model User {
   activityEvents ActivityEvent[]
   plannerLayout  PlannerLayout?
   dailyReviews   DailyReview[]
+  lifeAreas      LifeArea[]
+  timeEntries    TimeEntry[]
+  timeTrackingRequests TimeTrackingRequest[]
 }
 
 model Account {
@@ -232,6 +235,7 @@ model Project {
   folder      ProjectFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
   tasks       Task[]
   notes       ProjectNote[]
+  timeEntries TimeEntry[]
 
   @@index([userId])
   @@index([goalId])
@@ -300,6 +304,7 @@ model Task {
   project          Project?    @relation(fields: [projectId], references: [id], onDelete: SetNull)
   column           TaskColumn?         @relation(fields: [columnId], references: [id], onDelete: SetNull)
   weekPlacements   WeekTaskPlacement[]
+  timeEntries      TimeEntry[]
 
   @@index([userId])
   @@index([goalId])
@@ -321,6 +326,7 @@ model WeekLocalTask {
   updatedAt    DateTime  @updatedAt
   user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   weekColumn   TaskColumn @relation(fields: [weekColumnId], references: [id], onDelete: Cascade)
+  timeEntries  TimeEntry[]
 
   @@index([userId])
   @@index([weekColumnId])
@@ -1143,4 +1149,75 @@ model ChallengePause {
   // At most one open pause per challenge: partial unique index ChallengePause_one_open_key.
   @@index([userId])
   @@index([challengeId, startedAt])
+}
+
+/// User-owned life sphere. System rows are seeded once per user; titles of system keys are translated in the client.
+model LifeArea {
+  id          String    @id @default(cuid())
+  userId      String
+  key         String
+  title       String    @default("")
+  color       String
+  icon        String    @default("")
+  sortOrder   Int       @default(0)
+  isSystem    Boolean   @default(false)
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timeEntries TimeEntry[]
+
+  @@unique([userId, key])
+  @@index([userId])
+}
+
+/// One interval of tracked activity. An open row has endedAt = null.
+/// At most one open row per user: partial unique index TimeEntry_one_active_per_user.
+/// Prisma 6.12 cannot declare WHERE endedAt IS NULL, so that index lives in the MH-010 migration.
+model TimeEntry {
+  id                   String    @id @default(cuid())
+  userId               String
+  title                String
+  description          String    @default("")
+  projectId            String?
+  taskId               String?
+  weekLocalTaskId      String?
+  lifeAreaId           String?
+  projectTitleSnapshot String    @default("")
+  taskTitleSnapshot    String    @default("")
+  startedAt            DateTime
+  endedAt              DateTime?
+  durationSeconds      Int?
+  timeZone             String
+  idempotencyKey       String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  user                 User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project              Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  task                 Task?          @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  weekLocalTask        WeekLocalTask? @relation(fields: [weekLocalTaskId], references: [id], onDelete: SetNull)
+  lifeArea             LifeArea?      @relation(fields: [lifeAreaId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, startedAt])
+  @@index([userId, endedAt])
+  @@index([projectId])
+  @@index([taskId])
+  @@index([weekLocalTaskId])
+  @@index([lifeAreaId])
+}
+
+/// Remembers a logical Start/Stop/Switch/Resume so a lost response can be retried safely.
+model TimeTrackingRequest {
+  id             String   @id @default(cuid())
+  userId         String
+  idempotencyKey String
+  operation      String
+  payloadHash    String
+  entryId        String
+  createdAt      DateTime @default(now())
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId])
 }

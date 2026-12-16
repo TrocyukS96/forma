@@ -1,6 +1,7 @@
 'use client';
 
 import { EnergyBadge } from '@/features/energy/ui/energy-badge';
+import { GlobalTimeTracker } from '@/features/time-tracking/ui/global-time-tracker';
 import { GlobalVoiceButton } from '@/features/voice/ui/GlobalVoiceButton';
 import { LocaleSwitcher } from '@/widgets/header/ui/locale-switcher';
 import { cn } from '@/shared/lib/utils';
@@ -69,6 +70,7 @@ export function Header({
         )}
 
         <EnergyBadge className="shrink-0" />
+        <GlobalTimeTracker />
       </div>
 
       <div className="flex justify-end lg:justify-center">

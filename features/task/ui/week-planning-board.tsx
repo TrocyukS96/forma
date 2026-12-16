@@ -3,6 +3,7 @@
 import type { WeekDailyReviews } from '@/entities/daily-review/model/types';
 import { DayProgress, DayReviewButton } from '@/features/task/ui/daily-review-panel';
 import { TaskCard } from '@/entities/task/ui/TaskCard';
+import { TaskTimerButton } from '@/features/time-tracking/ui/task-timer-button';
 import type { Task, TaskPriority } from '@/entities/task/model/types';
 import { getTaskPriorityStyle } from '@/entities/task/lib/get-task-priority-style';
 import type { WeekLayoutPatch, WeekLocalStatus, WeekLocalTask, WeekTaskPlacement } from '@/entities/week-local-task/model/types';
@@ -549,6 +550,7 @@ function WeekLocalCard({
               </span>
             </span>
           </button>
+          <TaskTimerButton title={task.title} weekLocalTaskId={task.id} />
           {readOnly ? null : (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

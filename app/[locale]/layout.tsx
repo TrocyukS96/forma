@@ -24,6 +24,7 @@ import { getItemTypes } from '@/shared/lib/item-types/item-type-service';
 import { getReflectionQuestions } from '@/shared/lib/reflection-questions/reflection-question-service';
 import { getPlanner, type PlannerData } from '@/shared/lib/planner/planner-service';
 import { ThemeSync } from '@/shared/providers/theme-sync';
+import { TimeTrackingProvider } from '@/features/time-tracking/model/time-tracking-provider';
 import { LayoutShell } from '@/widgets/layout-shell';
 import '../globals.css';
 
@@ -116,6 +117,7 @@ export default async function LocaleLayout({
           <ThemeSync />
           <AuthSessionProvider>
             <AccessProvider profile={profile} globalFeatureFlags={globalFeatureFlags}>
+              <TimeTrackingProvider>
               <JournalApiProvider>
                 <HabitApiProvider>
                   <FinanceApiProvider>
@@ -137,6 +139,7 @@ export default async function LocaleLayout({
                   </FinanceApiProvider>
                 </HabitApiProvider>
               </JournalApiProvider>
+              </TimeTrackingProvider>
             </AccessProvider>
           </AuthSessionProvider>
         </NextIntlClientProvider>

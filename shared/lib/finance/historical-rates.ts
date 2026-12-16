@@ -33,6 +33,20 @@ export function emptyRateSeries(): HistoricalRateSeries {
   return { quotes: {} };
 }
 
+function officialRate(
+  currency: FinanceCurrency,
+  book: RateBook,
+  approximate: boolean
+): ResolvedRate | null {
+  const entry = book.current?.[currency];
+  if (!entry?.rate || !entry.scale) return null;
+  return {
+    bynPerUnit: decDiv(String(entry.rate), String(entry.scale)),
+    rateDate: entry.date.slice(0, 10),
+    approximate,
+  };
+}
+
 export function resolveBynPerUnit(
   currency: FinanceCurrency,
   date: string,
@@ -50,23 +64,30 @@ export function resolveBynPerUnit(
     return { bynPerUnit: exact.bynPerUnit, rateDate: exact.date, approximate: false };
   }
 
-  if (date === book.today && book.current) {
-    const entry = book.current[currency];
-    if (entry?.rate && entry.scale) {
-      return {
-        bynPerUnit: decDiv(String(entry.rate), String(entry.scale)),
-        rateDate: entry.date.slice(0, 10),
-        approximate: false,
-      };
-    }
+  if (date === book.today) {
+    const current = officialRate(currency, book, false);
+    if (current) return current;
   }
 
   const previous = [...quotes].reverse().find((quote) => quote.date < date);
-  if (!previous) return null;
+  if (previous) {
+    return {
+      bynPerUnit: previous.bynPerUnit,
+      rateDate: previous.date,
+      approximate: true,
+    };
+  }
 
+  // A missing historical quote must not hide money held in another currency.
+  // Fall back to the latest official rate, then to the nearest later quote.
+  const current = officialRate(currency, book, true);
+  if (current) return current;
+
+  const next = quotes.find((quote) => quote.date > date);
+  if (!next) return null;
   return {
-    bynPerUnit: previous.bynPerUnit,
-    rateDate: previous.date,
+    bynPerUnit: next.bynPerUnit,
+    rateDate: next.date,
     approximate: true,
   };
 }

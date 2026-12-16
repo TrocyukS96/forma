@@ -20,10 +20,21 @@ import {
 import { goalProgress, suggestGoalDates } from './capital-goals';
 import { FinanceRuleError } from './finance-error';
 import { normalizePersistedFinanceState } from './finance-books';
+import type { ExchangeRatesMap } from '@/shared/lib/finance/nbrb-exchange-service';
 import { emptyRateSeries, type RateBook } from './historical-rates';
 
 function usdBook(today: string): RateBook {
   return { series: emptyRateSeries(), current: null, today };
+}
+
+function rateBookWithCurrent(today: string): RateBook {
+  const current: ExchangeRatesMap = {
+    BYN: { currency: 'BYN', scale: 1, rate: 1, date: today },
+    USD: { currency: 'USD', scale: 1, rate: 3.2, date: today },
+    RUB: { currency: 'RUB', scale: 100, rate: 4, date: today },
+    CNY: { currency: 'CNY', scale: 10, rate: 4.5, date: today },
+  };
+  return { series: emptyRateSeries(), current, today };
 }
 
 function bynBook(today: string, usdPerDate: Array<{ date: string; bynPerUnit: string }> = []): RateBook {
@@ -609,6 +620,64 @@ describe('capital ledger', () => {
     });
     expect(reloaded.accounts.find((account) => account.name === 'Наличные')?.isDefault).toBe(true);
     expect(reloaded.accounts.find((account) => account.name === 'Карта')?.balance).toBe(10);
+  });
+
+  it('sums deposits from every currency and converts the total into the display currency', () => {
+    let books = createAccount(emptyBooks(), {
+      name: 'BYN',
+      currency: 'BYN',
+      initialBalance: 0,
+      purpose: 'CAPITAL',
+      date: '2026-11-01',
+    }).books;
+    books = createAccount(books, {
+      name: 'USD',
+      currency: 'USD',
+      initialBalance: 0,
+      purpose: 'CAPITAL',
+      date: '2026-11-01',
+    }).books;
+    books = createAccount(books, {
+      name: 'RUB',
+      currency: 'RUB',
+      initialBalance: 0,
+      purpose: 'CAPITAL',
+      date: '2026-11-01',
+    }).books;
+    books = createCapitalMovement(books, {
+      accountId: accountId(books, 'BYN'),
+      kind: 'deposit',
+      amount: 320,
+      date: '2026-11-05',
+      source: 'cash',
+      idempotencyKey: 'byn-deposit',
+    }).books;
+    books = createCapitalMovement(books, {
+      accountId: accountId(books, 'USD'),
+      kind: 'deposit',
+      amount: 50,
+      date: '2026-11-06',
+      source: 'cash',
+      idempotencyKey: 'usd-deposit',
+    }).books;
+    books = createCapitalMovement(books, {
+      accountId: accountId(books, 'RUB'),
+      kind: 'deposit',
+      amount: 10000,
+      date: '2026-11-07',
+      source: 'cash',
+      idempotencyKey: 'rub-deposit',
+    }).books;
+
+    const analytics = buildCapitalAnalytics(books, 'USD', rateBookWithCurrent('2026-11-20'), 'month');
+    const bynDay = analytics.series.find((point) => point.date === '2026-11-05');
+    const rubDay = analytics.series.find((point) => point.date === '2026-11-07');
+
+    expect(bynDay?.total.amount).toBe(100);
+    expect(bynDay?.contributed.amount).toBe(100);
+    expect(rubDay?.total.amount).toBe(275);
+    expect(analytics.months[0].contributed.amount).toBe(275);
+    expect(analytics.total.amount).toBe(275);
   });
 
   it('suggests goal boundaries for a five-year target', () => {

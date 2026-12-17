@@ -1,5 +1,6 @@
 'use client';
 
+import { usePlannerDay } from '@/features/planner/hooks/use-planner-day';
 import { PlannerApiError } from '@/entities/planner/api/planner-client';
 import {
   createWeekLocalTaskRequest,
@@ -23,7 +24,7 @@ import { useStore } from '@/shared/store/store-config';
 import { Button } from '@/shared/ui/button';
 import { ArrowLeft } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 
 export function WeekPlanningPage({ columnId }: { columnId: string }) {
@@ -32,26 +33,29 @@ export function WeekPlanningPage({ columnId }: { columnId: string }) {
   const [board, setBoard] = useState<WeekBoardPayload | null>(null);
   const [localTasks, setLocalTasks] = useState<WeekLocalTask[]>([]);
   const [placements, setPlacements] = useState<WeekTaskPlacement[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [error, setError] = useState<'not-found' | 'load' | null>(null);
   const [reviews, setReviews] = useState<WeekDailyReviews | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [reviewRefresh, setReviewRefresh] = useState(0);
+  const day = usePlannerDay();
+  const requestKey = `${columnId}:${day}`;
   const timeZone = browserTimeZone();
   const localRef = useRef(localTasks);
   const placementRef = useRef(placements);
   const saveChain = useRef(Promise.resolve());
   const layoutGeneration = useRef(0);
-  localRef.current = localTasks;
-  placementRef.current = placements;
+  useLayoutEffect(() => {
+    localRef.current = localTasks;
+    placementRef.current = placements;
+  }, [localTasks, placements]);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
-    getWeekBoardRequest(columnId)
+    saveChain.current.then(() => getWeekBoardRequest(columnId))
       .then((payload) => {
         if (cancelled) return;
+        setError(null);
         setBoard(payload);
         setLocalTasks(payload.localTasks);
         setPlacements(payload.placements);
@@ -63,12 +67,12 @@ export function WeekPlanningPage({ columnId }: { columnId: string }) {
         setError(status === 404 ? 'not-found' : 'load');
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setLoadedKey(requestKey);
       });
     return () => {
       cancelled = true;
     };
-  }, [columnId]);
+  }, [columnId, requestKey]);
 
   const tasks = useMemo(() => {
     if (!board) return [];
@@ -122,7 +126,7 @@ export function WeekPlanningPage({ columnId }: { columnId: string }) {
       });
   };
 
-  if (loading) {
+  if (loadedKey !== requestKey) {
     return <p className="text-sm text-muted-foreground">{t('weekBoard.loading')}</p>;
   }
 

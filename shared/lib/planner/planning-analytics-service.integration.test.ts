@@ -152,41 +152,43 @@ describe('planning analytics on Neon', () => {
         now: FRIDAY.now,
       };
       const report = await getPlanningAnalytics(userA.id, query);
+      // Unfinished work counts on each day it remains in the plan (2 + 1 + 3 + 6).
       expect(report.summary).toMatchObject({
-        plannedCount: 8,
+        plannedCount: 12,
         completedCount: 4,
-        incompleteCount: 4,
+        incompleteCount: 8,
         transferredCount: 1,
         removedCount: 1,
-        completionPercentage: 50,
-        averagePlanned: 2.7,
-        averageCompleted: 1.3,
-        transferRate: 13,
-        removedRate: 13,
+        completionPercentage: 33,
+        averagePlanned: 3,
+        averageCompleted: 1,
+        transferRate: 8,
+        removedRate: 8,
         closedDaysCount: 4,
-        daysWithPlannedTasks: 3,
+        daysWithPlannedTasks: 4,
       });
       expect(report.coverage).toMatchObject({
         historyDayCount: 4,
-        plannedDayCount: 3,
+        plannedDayCount: 4,
         missingDayCount: 1,
         todayInRange: true,
         futureDayCount: 0,
       });
-      expect(report.todayPreview).toMatchObject({ state: 'open', plannedCount: 2, completedCount: 1 });
+      expect(report.todayPreview).toMatchObject({ state: 'open', plannedCount: 4, completedCount: 1 });
       expect(report.weekdayBreakdown.days[0]).toMatchObject({ plannedCount: 2, completedCount: 1, completionPercentage: 50 });
-      expect(report.weekdayBreakdown.days[2]).toMatchObject({ plannedCount: 2, completedCount: 1, completionPercentage: 50 });
-      expect(report.weekdayBreakdown.days[3]).toMatchObject({ plannedCount: 4, completedCount: 2, completionPercentage: 50 });
+      expect(report.weekdayBreakdown.days[2]).toMatchObject({ plannedCount: 3, completedCount: 1, completionPercentage: 33 });
+      expect(report.weekdayBreakdown.days[3]).toMatchObject({ plannedCount: 6, completedCount: 2, completionPercentage: 33 });
       expect(report.weekdayBreakdown.bestWeekday).toBeNull();
-      expect(report.workloadBreakdown.buckets.find((bucket) => bucket.bucket === '1-3')?.days).toBe(2);
-      expect(report.workloadBreakdown.buckets.find((bucket) => bucket.bucket === '4-5')?.days).toBe(1);
+      expect(report.workloadBreakdown.buckets.find((bucket) => bucket.bucket === '1-3')?.days).toBe(3);
+      expect(report.workloadBreakdown.buckets.find((bucket) => bucket.bucket === '4-5')?.days).toBe(0);
+      expect(report.workloadBreakdown.buckets.find((bucket) => bucket.bucket === '6-8')?.days).toBe(1);
       expect(report.workloadBreakdown.buckets.find((bucket) => bucket.bucket === '9+')?.days).toBe(0);
       expect(report.workloadBreakdown.insight.available).toBe(false);
       expect(report.reasonBreakdown.daysWithReasons).toBe(2);
       expect(report.reasonBreakdown.sharesMayExceed100).toBe(true);
       expect(report.reasonBreakdown.reasons.map((reason) => reason.reason).sort()).toEqual(['DISTRACTIONS', 'LOW_ENERGY', 'OVERPLANNING']);
       expect(report.calendar.days.find((day) => day.date === '2026-12-06')?.state).toBe('missing');
-      expect(report.calendar.days.find((day) => day.date === '2026-12-08')?.state).toBe('no_tasks');
+      expect(report.calendar.days.find((day) => day.date === '2026-12-08')).toMatchObject({ plannedCount: 1, completedCount: 0, completionPercentage: 0 });
 
       const notes = await listPlanningComments(userA.id, { ...query, search: 'резерв', limit: '8' });
       expect(notes.items).toHaveLength(1);
@@ -205,7 +207,7 @@ describe('planning analytics on Neon', () => {
       expect(edited.completionPercentage).toBe(50);
       expect(edited.plannedCount).toBe(2);
       const afterEdit = await getPlanningAnalytics(userA.id, query);
-      expect(afterEdit.summary.completionPercentage).toBe(50);
+      expect(afterEdit.summary.completionPercentage).toBe(33);
       expect(afterEdit.reasonBreakdown.reasons.some((reason) => reason.reason === 'OTHER')).toBe(true);
 
       await expect(getDailyReviewById(userB.id, mondayId, FRIDAY)).rejects.toThrow('Review not found');
@@ -225,7 +227,7 @@ describe('planning analytics on Neon', () => {
       expect(await prisma.dailyReview.count({ where: { userId: userA.id, date: new Date('2026-12-07T00:00:00.000Z'), historyAvailable: true } })).toBe(1);
       expect(await prisma.dailyReview.count({ where: { userId: userA.id, date: new Date('2026-12-11T00:00:00.000Z'), historyAvailable: true } })).toBe(1);
       const again = await getPlanningAnalytics(userA.id, query);
-      expect(again.summary.plannedCount).toBe(8);
+      expect(again.summary.plannedCount).toBe(12);
       expect(again.summary.completedCount).toBe(4);
       expect(again.coverage.conflictDayCount).toBe(0);
     } finally {

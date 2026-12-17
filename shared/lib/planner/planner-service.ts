@@ -1,3 +1,4 @@
+import { rolloverWeekPlans } from './week-rollover';
 import { randomUUID } from 'node:crypto';
 import type { Goal } from '@/entities/goal/model/types';
 import type { Task, TaskPriority } from '@/entities/task/model/types';
@@ -406,6 +407,8 @@ export async function updateTask(
   input: Partial<Task>,
   clockInput?: DailyReviewClock
 ): Promise<Task> {
+  const clock = resolveDailyReviewClock(clockInput);
+  await rolloverWeekPlans(userId, clock);
   const existing = await prisma.task.findFirst({ where: { id: taskId, userId } });
   if (!existing) {
     throw new Error('Task not found');
@@ -423,7 +426,6 @@ export async function updateTask(
     throw new Error('Task is invalid');
   }
 
-  const clock = resolveDailyReviewClock(clockInput);
   await ensurePlansTouchingGlobalTask(userId, taskId, clock);
   const row = await prisma.$transaction(async (tx) => {
     const updated = await tx.task.update({
@@ -463,6 +465,8 @@ export async function updateTask(
 }
 
 export async function deleteTask(userId: string, taskId: string, clockInput?: DailyReviewClock): Promise<void> {
+  const clock = resolveDailyReviewClock(clockInput);
+  await rolloverWeekPlans(userId, clock);
   const existing = await prisma.task.findFirst({
     where: { id: taskId, userId },
     select: { id: true, goalId: true, projectId: true },
@@ -472,7 +476,6 @@ export async function deleteTask(userId: string, taskId: string, clockInput?: Da
     throw new Error('Task not found');
   }
 
-  const clock = resolveDailyReviewClock(clockInput);
   await ensurePlansTouchingGlobalTask(userId, taskId, clock);
   await prisma.$transaction(async (tx) => {
     await recordGlobalTaskRemoval(tx, userId, taskId, clock);
@@ -557,7 +560,9 @@ export async function savePlannerLayout(
   return getPlanner(userId);
 }
 
-export async function syncPlannerFromBrowser(userId: string, snapshot: PlannerSnapshot): Promise<PlannerData> {
+export async function syncPlannerFromBrowser(userId: string, snapshot: PlannerSnapshot, timeZone?: string): Promise<PlannerData> {
+  const reviewClock = resolveDailyReviewClock({ timeZone });
+  await rolloverWeekPlans(userId, reviewClock);
   const current = await getPlanner(userId);
   const plan = planPlannerSync(
     {
@@ -576,7 +581,6 @@ export async function syncPlannerFromBrowser(userId: string, snapshot: PlannerSn
   );
 
   const remoteTasks = new Map(current.tasks.map((task) => [task.id, task]));
-  const reviewClock = resolveDailyReviewClock();
   for (const task of plan.taskUpserts) {
     const previous = remoteTasks.get(task.id);
     if (!previous) continue;

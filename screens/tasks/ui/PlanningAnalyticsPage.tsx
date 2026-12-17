@@ -1,5 +1,7 @@
 'use client';
 
+import { usePlannerDay } from '@/features/planner/hooks/use-planner-day';
+
 import type { DailyReviewReasonCode } from '@/entities/daily-review/model/types';
 import { DAILY_REVIEW_REASONS } from '@/entities/daily-review/model/types';
 import { getPlanningAnalyticsRequest, getPlanningCommentsRequest } from '@/entities/planning-analytics/api/planning-analytics-client';
@@ -101,7 +103,8 @@ export function PlanningAnalyticsPage({ authenticated }: { authenticated: boolea
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  const requestKey = `${preset}|${dateFrom}|${dateTo}|${refreshToken}`;
+  const day = usePlannerDay();
+  const requestKey = `${day}|${preset}|${dateFrom}|${dateTo}|${refreshToken}`;
   const activeError = errorKey === requestKey ? error : null;
   const loading = authenticated && !customError && loadedKey !== requestKey && !activeError;
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { usePlannerDay } from '@/features/planner/hooks/use-planner-day';
 import { useEffect, useRef } from 'react';
 import { isAuthenticatedUser } from '@/entities/user';
 import { useAccess } from '@/features/access';
@@ -24,6 +25,7 @@ interface UsePlannerSyncOptions {
 }
 
 export function usePlannerSync({ initialPlanner = null }: UsePlannerSyncOptions = {}) {
+  const day = usePlannerDay();
   const hydrated = useStoreHydrated();
   const { profile } = useAccess();
   const isAuthenticated = isAuthenticatedUser(profile);
@@ -32,7 +34,8 @@ export function usePlannerSync({ initialPlanner = null }: UsePlannerSyncOptions 
 
   useEffect(() => {
     if (!hydrated || !userId) return;
-    if (syncedFor.current === userId) return;
+    const syncKey = `${userId}:${day}`;
+    if (syncedFor.current === syncKey) return;
 
     const state = useStore.getState();
     const isolated = detachForeignProjectFolders({
@@ -53,7 +56,7 @@ export function usePlannerSync({ initialPlanner = null }: UsePlannerSyncOptions 
 
     const currentState = useStore.getState();
     const prepared = preparePlannerSync(
-      initialPlanner,
+      syncedFor.current ? null : initialPlanner,
       {
         goals: currentState.goals ?? [],
         tasks: currentState.tasks ?? [],
@@ -103,7 +106,7 @@ export function usePlannerSync({ initialPlanner = null }: UsePlannerSyncOptions 
     void importPlannerRequest(snapshot)
       .then((planner) => {
         if (cancelled) return;
-        syncedFor.current = userId;
+        syncedFor.current = syncKey;
         const current = useStore.getState();
         const merged = mergePlannerSyncResult(
           planner,
@@ -143,5 +146,5 @@ export function usePlannerSync({ initialPlanner = null }: UsePlannerSyncOptions 
     return () => {
       cancelled = true;
     };
-  }, [hydrated, initialPlanner, userId]);
+  }, [day, hydrated, initialPlanner, userId]);
 }

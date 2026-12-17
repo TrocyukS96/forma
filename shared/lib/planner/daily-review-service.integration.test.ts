@@ -219,4 +219,71 @@ describe('daily review history on Neon', () => {
       expect(await counts()).toEqual(before);
     }
   }, 240000);
+
+  async function seedWeek(date: string) {
+    if (!ready) throw new Error('DATABASE_URL is not available for the rollover test');
+    const { id: userId } = await prisma.user.create({ data: { email: `${randomUUID()}@example.test` } });
+    createdUserIds.push(userId);
+    const timeZone = 'Europe/Moscow';
+    const { id: weekColumnId } = await prisma.taskColumn.create({
+      data: {
+        userId, title: 'December', kind: 'week',
+        dateFrom: zonedDayStart('2026-12-07', timeZone), dateTo: zonedDayEnd('2026-12-13', timeZone),
+      },
+    });
+    const data = { userId, weekColumnId, plannedDate: keyToPlannedDate(date) };
+    const task = await prisma.task.create({
+      data: { userId, title: 'Global', type: 'week', columnId: weekColumnId },
+    });
+    await prisma.weekTaskPlacement.create({ data: { ...data, taskId: task.id } });
+    const local = await prisma.weekLocalTask.create({ data: { ...data, title: 'Local', status: 'in_progress' } });
+    return { data, task, local, timeZone };
+  }
+
+  it('keeps 0/5 for an unopened Wednesday after automatic and manual rescheduling', async () => {
+    const { getDailyReview } = await import('./daily-review-service');
+    const { getWeekBoard, saveWeekLayout, updateWeekLocalTask } = await import('./week-local-task-service');
+    const { data, task, local, timeZone } = await seedWeek('2026-12-09');
+    const { userId, weekColumnId } = data;
+    await prisma.weekLocalTask.createMany({ data: ['A', 'B', 'C'].map(title => ({ ...data, title })) });
+    const clock = { now: new Date('2026-12-09T21:01:00Z'), timeZone };
+    const load = () => getWeekBoard(userId, weekColumnId, clock);
+    const [board] = await Promise.all([load(), load()]);
+    expect(board.localTasks.map(item => item.plannedDate)).toEqual(Array(4).fill('2026-12-10'));
+    expect(board.placements).toMatchObject([{ taskId: task.id, plannedDate: '2026-12-10' }]);
+    await updateWeekLocalTask(userId, weekColumnId, local.id, { status: 'done' }, clock);
+    await saveWeekLayout(userId, weekColumnId, {
+      localTasks: [], placements: [{ taskId: task.id, plannedDate: '2026-12-11', sortOrder: 0 }],
+    }, clock);
+    const yesterday = await getDailyReview(userId, weekColumnId, '2026-12-09', clock);
+    expect(yesterday).toMatchObject({ plannedCount: 5, completedCount: 0, incompleteCount: 5, completionPercentage: 0 });
+    expect(yesterday.tasks.map(item => item.status)).toEqual(Array(5).fill('INCOMPLETE'));
+    expect(await getDailyReview(userId, weekColumnId, '2026-12-10', clock)).toMatchObject({
+      plannedCount: 5, completedCount: 1, transferredCount: 1,
+    });
+  }, 60000);
+
+  it('carries only unfinished dated cards across a week boundary and records the missed Monday', async () => {
+    const { getDailyReview } = await import('./daily-review-service');
+    const { getWeekBoard } = await import('./week-local-task-service');
+    const { data, task, local, timeZone } = await seedWeek('2026-12-13');
+    const { userId, weekColumnId } = data;
+    await prisma.weekLocalTask.createMany({ data: [
+      { ...data, title: 'Done', status: 'done' }, { ...data, title: 'Backlog', plannedDate: null },
+    ] });
+    const clock = { now: new Date('2026-12-15T09:00:00Z'), timeZone };
+    const old = await getWeekBoard(userId, weekColumnId, clock);
+    expect(old.localTasks.map(item => item.title).sort()).toEqual(['Backlog', 'Done']);
+    expect(old.placements).toHaveLength(0);
+    expect(await getDailyReview(userId, weekColumnId, '2026-12-13', clock)).toMatchObject({
+      plannedCount: 3, completedCount: 1, incompleteCount: 2,
+    });
+    const next = await prisma.taskColumn.findFirstOrThrow({ where: { userId, id: { not: weekColumnId } } });
+    const board = await getWeekBoard(userId, next.id, clock);
+    expect(board.localTasks).toMatchObject([{ id: local.id, plannedDate: '2026-12-15', status: 'in_progress' }]);
+    expect(board.placements).toMatchObject([{ taskId: task.id, plannedDate: '2026-12-15' }]);
+    expect(await getDailyReview(userId, next.id, '2026-12-14', clock)).toMatchObject({
+      plannedCount: 2, completedCount: 0, incompleteCount: 2,
+    });
+  }, 60000);
 });

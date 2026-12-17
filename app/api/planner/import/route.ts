@@ -9,10 +9,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const body = (await request.json()) as PlannerSnapshot;
+  const body = (await request.json()) as PlannerSnapshot & { timeZone?: unknown };
 
   try {
-    const planner = await syncPlannerFromBrowser(userId, body);
+    const planner = await syncPlannerFromBrowser(userId, body, typeof body.timeZone === 'string' ? body.timeZone : undefined);
     return NextResponse.json({ planner });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to sync planner';

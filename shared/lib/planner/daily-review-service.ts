@@ -1,3 +1,4 @@
+import { rolloverWeekPlans } from './week-rollover';
 import { Prisma, type DailyReviewReason } from '@prisma/client';
 import type {
   DailyReviewDetail,
@@ -847,6 +848,7 @@ async function readWeek(userId: string, column: WeekColumnRef, clock: ResolvedCl
 }
 
 async function prepareWeek(userId: string, column: WeekColumnRef, clock: ResolvedClock) {
+  if (!column.archivedAt) await rolloverWeekPlans(userId, clock);
   await ensureCurrentDayPlan(userId, column, clock);
   await prisma.$transaction(async (tx) => {
     await finalizeOpenReviews(tx, userId, column.id, undefined, clock.now);

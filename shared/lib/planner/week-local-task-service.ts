@@ -1,3 +1,4 @@
+import { rolloverWeekPlans } from './week-rollover';
 import type { Task, TaskPriority } from '@/entities/task/model/types';
 import type {
   WeekLayoutPatch,
@@ -289,6 +290,8 @@ export async function updateWeekLocalTask(
   clockInput?: DailyReviewClock
 ) {
   await ownedWeek(userId, columnId, true);
+  const clock = resolveDailyReviewClock(clockInput);
+  await rolloverWeekPlans(userId, clock);
   const existing = await prisma.weekLocalTask.findFirst({
     where: { id: taskId, userId, weekColumnId: columnId },
   });
@@ -323,7 +326,6 @@ export async function updateWeekLocalTask(
     data.sortOrder = Math.max(0, Math.floor(input.sortOrder));
   }
 
-  const clock = resolveDailyReviewClock(clockInput);
   const nextPlanned = input.plannedDate !== undefined ? plannedDateOf(input.plannedDate) : existing.plannedDate;
   await prepareTrackedLocalWrite(
     userId,
@@ -352,11 +354,12 @@ export async function deleteWeekLocalTask(
   clockInput?: DailyReviewClock
 ) {
   await ownedWeek(userId, columnId, true);
+  const clock = resolveDailyReviewClock(clockInput);
+  await rolloverWeekPlans(userId, clock);
   const existing = await prisma.weekLocalTask.findFirst({
     where: { id: taskId, userId, weekColumnId: columnId },
   });
   if (!existing) throw new WeekBoardError('Local task not found', 404);
-  const clock = resolveDailyReviewClock(clockInput);
   await prepareTrackedLocalWrite(userId, columnId, [plannedDateToKey(existing.plannedDate)], clock);
   await prisma.$transaction(async (tx) => {
     await recordLocalTaskChange(tx, {
@@ -377,6 +380,8 @@ export async function saveWeekLayout(
   clockInput?: DailyReviewClock
 ) {
   const column = await ownedWeek(userId, columnId, true);
+  const clock = resolveDailyReviewClock(clockInput);
+  await rolloverWeekPlans(userId, clock);
   const [taskRows, columnRows] = await Promise.all([
     prisma.task.findMany({
       where: { userId },
@@ -400,7 +405,6 @@ export async function saveWeekLayout(
   ]);
   const ownedLocal = new Map(ownedLocals.map((item) => [item.id, item]));
   const placementBefore = new Map(existingPlacements.map((item) => [item.taskId, plannedDateToKey(item.plannedDate)]));
-  const clock = resolveDailyReviewClock(clockInput);
   const localChanges = patch.localTasks.flatMap((item) => {
     const before = ownedLocal.get(item.id);
     if (!before) return [];

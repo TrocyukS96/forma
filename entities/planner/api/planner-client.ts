@@ -26,7 +26,7 @@ export async function importPlannerRequest(snapshot: PlannerSnapshot): Promise<P
   const response = await fetch('/api/planner/import', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(snapshot),
+    body: JSON.stringify({ ...snapshot, timeZone: browserTimeZone() }),
   });
   const payload = await parseResponse<{ planner: PlannerData }>(response);
   return payload.planner;

@@ -1,3 +1,4 @@
+import { rolloverWeekPlans } from './week-rollover';
 import type { DailyReviewReason } from '@prisma/client';
 import { prisma } from '@/shared/lib/db';
 import { calendarDateToDb, dbDateToCalendar } from '@/shared/lib/planner/daily-review-rules';
@@ -53,6 +54,7 @@ export async function getPlanningAnalytics(userId: string, query: PlanningAnalyt
   });
   const rangeFrom = period.comparisonEmpty ? period.dateFrom : earlier(period.dateFrom, period.comparisonFrom);
   const rangeTo = period.comparisonEmpty ? period.dateTo : later(period.dateTo, period.comparisonTo);
+  await rolloverWeekPlans(userId, clock);
   await finalizeOpenReviewsInRange(userId, rangeFrom, rangeTo, clock);
 
   const rows = await prisma.dailyReview.findMany({

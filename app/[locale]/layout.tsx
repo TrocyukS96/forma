@@ -10,7 +10,9 @@ import { FinanceApiProvider } from '@/features/finance/model/finance-api-provide
 import { ItemTypeProvider } from '@/features/item-types';
 import { ReflectionQuestionProvider } from '@/features/reflection-questions';
 import { routing } from '@/i18n/routing';
-import type { Metadata } from 'next';
+import { LaunchScreen } from '@/shared/ui/launch/launch-screen';
+import screens from '@/shared/ui/launch/phone-screens.json';
+import type { Metadata, Viewport } from 'next';
 import { hasLocale, NextIntlClientProvider } from 'next-intl';
 import { getMessages, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
@@ -27,7 +29,28 @@ import { TimeTrackingProvider } from '@/features/time-tracking/model/time-tracki
 import { LayoutShell } from '@/widgets/layout-shell';
 import '../globals.css';
 
+export const viewport: Viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#191919' },
+  ],
+};
+
 export const metadata: Metadata = {
+  applicationName: 'Forma',
+  manifest: '/manifest.webmanifest',
+  icons: { apple: [{ url: '/apple-icon.png?v=2', sizes: '180x180', type: 'image/png' }] },
+  appleWebApp: {
+    capable: true,
+    title: 'Forma',
+    statusBarStyle: 'default',
+    startupImage: screens.flatMap(([w, h, scale]) =>
+      ['light', 'dark'].map(theme => ({
+        url: `/launch/${w * scale}x${h * scale}-${theme}.png`,
+        media: `(device-width: ${w}px) and (device-height: ${h}px) and (-webkit-device-pixel-ratio: ${scale}) and (orientation: portrait) and (prefers-color-scheme: ${theme})`,
+      }))
+    ),
+  },
   metadataBase: new URL('https://mindhaven.com'),
   title: 'Forma',
   description: 'Цели, задачи и привычки в одном месте',
@@ -84,6 +107,9 @@ export default async function LocaleLayout({
             __html: `
 (function () {
   try {
+    if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
+      document.documentElement.setAttribute('data-standalone', '');
+    }
     const theme = localStorage.getItem('theme');
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     const resolvedTheme = theme ?? (prefersDark ? 'dark' : 'light');
@@ -103,6 +129,7 @@ export default async function LocaleLayout({
         />
       </head>
       <body className="font-sans antialiased">
+        <LaunchScreen />
         <NextIntlClientProvider messages={messages}>
           <ThemeSync />
           <AuthSessionProvider>

@@ -1,0 +1,105 @@
+.screen {
+  display: none;
+}
+
+:global(html[data-standalone]) .screen {
+  display: grid;
+  place-items: center;
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  color: var(--foreground);
+  background: var(--background);
+  transition: opacity 240ms ease, visibility 0s linear 240ms;
+  /* Never leave the app covered if hydration or storage fails. */
+  animation: dismiss 200ms ease 5s forwards;
+}
+
+.screen[data-ready] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.mark {
+  position: relative;
+  overflow: hidden;
+  border-radius: 23%;
+  box-shadow: 0 12px 28px -10px rgb(52 91 212 / 40%);
+  animation: settle 680ms cubic-bezier(.22, .8, .27, 1) both;
+}
+
+.mark::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 20%, #ffffff45 50%, transparent 80%);
+  animation: shine 680ms ease-in-out both;
+}
+
+.screen strong {
+  position: absolute;
+  top: calc(50% + 60px);
+  font-size: 30px;
+  line-height: 36px;
+  font-weight: 650;
+  letter-spacing: -.05em;
+  animation: reveal 620ms cubic-bezier(.22, .8, .27, 1) 120ms both;
+}
+
+.track {
+  position: absolute;
+  top: calc(50% + 118px);
+  width: 72px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+  animation: reveal 400ms ease 200ms both;
+}
+
+.track::before {
+  content: '';
+  display: block;
+  width: 50%;
+  height: 100%;
+  background: var(--primary);
+  border-radius: inherit;
+  animation: progress 950ms ease-in-out 6 alternate;
+}
+
+.screen[data-ready] .track::before { animation-play-state: paused; }
+
+@keyframes settle {
+  0% { transform: scale(1); box-shadow: none; }
+  45% { transform: scale(1.075); }
+  100% { transform: scale(1); }
+}
+
+@keyframes shine {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+@keyframes reveal {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes progress {
+  to { transform: translateX(100%); }
+}
+
+@keyframes dismiss {
+  to { opacity: 0; visibility: hidden; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(html[data-standalone]) .screen {
+    transition: none;
+    animation-duration: 1ms;
+  }
+
+  .mark, .screen strong { animation: none; }
+  .mark::after, .track { display: none; }
+}

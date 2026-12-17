@@ -1,5 +1,6 @@
 'use client';
 
+import { ManualEntryDialog } from '@/features/time-tracking/ui/manual-entry-dialog';
 import { SignInButton } from '@/features/auth';
 import { useElapsedTimer, useTimeTracking } from '@/features/time-tracking/model/time-tracking-provider';
 import { lifeAreaName, TimeEntryFields, type TimeEntryDraft } from '@/features/time-tracking/ui/time-entry-fields';
@@ -10,7 +11,7 @@ import { formatElapsed, LONG_TIMER_MS, overlapMs } from '@/shared/lib/time-track
 import type { DailyTimeSummary } from '@/shared/lib/time-tracking/time-entry-stats';
 import type { TimeEntryView } from '@/shared/lib/time-tracking/time-tracking-error';
 import { Button } from '@/shared/ui/button';
-import { ChevronLeft, ChevronRight, Play } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pencil, Play, Plus } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
@@ -38,8 +39,9 @@ export function TimeTrackerPage() {
     () => null
   );
   const today = timeZone ? calendarDateOfInstant(new Date(), timeZone) : null;
-  const [dayOffset, setDayOffset] = useState(0);
-  const date = today ? addCalendarDays(today, dayOffset) : null;
+  const [editor, setEditor] = useState<TimeEntryView | 'new' | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const date = selectedDate ?? today;
   const [loaded, setLoaded] = useState<{
     date: string;
     entries: TimeEntryView[];
@@ -111,18 +113,10 @@ export function TimeTrackerPage() {
     );
   }
 
-  const displaySummary = summary
-    ? {
-        ...summary,
-        activeMs: summary.activeMs + liveDelta,
-        totalMs: summary.totalMs + liveDelta,
-        byLifeArea: summary.byLifeArea.map((area) =>
-          tracking.entry && area.lifeAreaId === tracking.entry.lifeAreaId
-            ? { ...area, ms: area.ms + liveDelta }
-            : area
-        ),
-      }
-    : null;
+  const displaySummary = summary && {
+    activeMs: summary.activeMs + liveDelta,
+    totalMs: summary.totalMs + liveDelta,
+  };
 
   const completed = entries.filter((entry) => entry.endedAt);
 
@@ -151,18 +145,25 @@ export function TimeTrackerPage() {
       ) : (
         <>
           <section className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
-            <TimeEntryFields idPrefix="page-timer" value={draft} onChange={setDraft} lifeAreas={tracking.lifeAreas} />
+            {!tracking.entry && (
+              <TimeEntryFields idPrefix="page-timer" value={draft} onChange={setDraft} lifeAreas={tracking.lifeAreas} />
+            )}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="font-mono text-3xl tabular-nums">{tracking.entry ? clockState.label : '00:00:00'}</p>
-              {tracking.entry ? (
-                <Button type="button" variant="destructive" disabled={tracking.busy} onClick={() => void tracking.stop()}>
-                  {t('stop')}
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" variant="outline" onClick={() => setEditor('new')}>
+                  <Plus />{t('addTime')}
                 </Button>
-              ) : (
-                <Button type="button" disabled={tracking.busy || !draft.title.trim()} onClick={() => void submit()}>
-                  {t('start')}
-                </Button>
-              )}
+                {tracking.entry ? (
+                  <Button type="button" variant="destructive" disabled={tracking.busy} onClick={() => void tracking.stop()}>
+                    {t('stop')}
+                  </Button>
+                ) : (
+                  <Button type="button" disabled={tracking.busy || !draft.title.trim()} onClick={() => void submit()}>
+                    {t('start')}
+                  </Button>
+                )}
+              </div>
             </div>
             {tracking.entry ? (
               <p className="truncate text-sm text-muted-foreground">
@@ -176,7 +177,7 @@ export function TimeTrackerPage() {
           </section>
 
           <section className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold">{t('todaySummary')}</h2>
               <div className="flex items-center gap-1">
                 <Button
@@ -185,7 +186,7 @@ export function TimeTrackerPage() {
                   size="icon-sm"
                   aria-label={t('previousDay')}
                   disabled={!date}
-                  onClick={() => setDayOffset((value) => value - 1)}
+                  onClick={() => date && setSelectedDate(addCalendarDays(date, -1))}
                 >
                   <ChevronLeft />
                 </Button>
@@ -202,7 +203,7 @@ export function TimeTrackerPage() {
                   size="icon-sm"
                   aria-label={t('nextDay')}
                   disabled={!date || !today || date >= today}
-                  onClick={() => setDayOffset((value) => value + 1)}
+                  onClick={() => date && setSelectedDate(addCalendarDays(date, 1) === today ? null : addCalendarDays(date, 1))}
                 >
                   <ChevronRight />
                 </Button>
@@ -211,39 +212,9 @@ export function TimeTrackerPage() {
             {displaySummary ? (
               <>
                 <p className="font-mono text-2xl tabular-nums">{formatElapsed(displaySummary.totalMs)}</p>
-                <p className="text-xs text-muted-foreground">
-                  {t('completedTime', { time: formatElapsed(displaySummary.completedMs) })}
-                  {' · '}
-                  {t('activeTime', { time: formatElapsed(displaySummary.activeMs) })}
-                </p>
-                {displaySummary.totalMs > 0 ? (
-                  <div className="flex h-2 overflow-hidden rounded-full bg-muted">
-                    {displaySummary.byLifeArea.map((area) => (
-                      <div
-                        key={area.lifeAreaId ?? area.key ?? 'none'}
-                        style={{ width: `${(area.ms / displaySummary.totalMs) * 100}%`, backgroundColor: area.color ?? '#9299A4' }}
-                      />
-                    ))}
-                  </div>
-                ) : null}
-                <ul className="space-y-1 text-sm">
-                  {displaySummary.byLifeArea.map((area) => (
-                    <li key={area.lifeAreaId ?? area.key ?? 'none'} className="flex items-center justify-between gap-3">
-                      <span className="inline-flex min-w-0 items-center gap-2">
-                        <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: area.color ?? '#9299A4' }} />
-                        <span className="truncate">
-                          {area.key
-                            ? lifeAreaName(
-                                { key: area.key, title: area.title, titleOverridden: area.titleOverridden },
-                                t as (key: string) => string
-                              )
-                            : t('lifeAreas.OTHER')}
-                        </span>
-                      </span>
-                      <span className="font-mono tabular-nums">{formatElapsed(area.ms)}</span>
-                    </li>
-                  ))}
-                </ul>
+                {displaySummary.activeMs > 0 && (
+                  <p className="text-xs text-muted-foreground">{t('activeTime', { time: formatElapsed(displaySummary.activeMs) })}</p>
+                )}
               </>
             ) : (
               <p className="text-sm text-muted-foreground">{loading ? t('loading') : t('emptyHistory')}</p>
@@ -252,12 +223,12 @@ export function TimeTrackerPage() {
 
           <section className="space-y-2">
             <h2 className="text-base font-semibold">{t('history')}</h2>
-            {completed.length === 0 ? (
+            {loading ? <p className="text-sm text-muted-foreground">{t('loading')}</p> : completed.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">{t('emptyHistory')}</p>
             ) : (
-              <ul className="space-y-2">
+              <ul className="divide-y rounded-xl border bg-card">
                 {completed.map((entry) => (
-                  <li key={entry.id} className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-3">
+                  <li key={entry.id} className="flex items-center gap-1 px-2 py-3 sm:gap-3 sm:px-4">
                     <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: entry.lifeAreaColor ?? '#9299A4' }} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{entry.title}</p>
@@ -286,6 +257,10 @@ export function TimeTrackerPage() {
                       ) : null}
                     </div>
                     <span className="font-mono text-sm tabular-nums">{formatElapsed(entry.overlapMs ?? 0)}</span>
+                    <Button type="button" variant="ghost" size="icon-sm"
+                      aria-label={`${t('editTime')} · ${entry.title}`} title={t('editTime')} onClick={() => setEditor(entry)}>
+                      <Pencil />
+                    </Button>
                     <Button
                       type="button"
                       variant="ghost"
@@ -310,6 +285,18 @@ export function TimeTrackerPage() {
               </ul>
             )}
           </section>
+          <ManualEntryDialog
+            open={editor !== null}
+            entry={editor === 'new' ? null : editor}
+            initialDraft={editor === 'new' ? draft : undefined}
+            lifeAreas={tracking.lifeAreas}
+            onOpenChange={(open) => { if (!open) setEditor(null); }}
+            onSaved={(savedDate) => {
+              if (editor === 'new') setDraft(emptyDraft);
+              setSelectedDate(savedDate === today ? null : savedDate);
+              tracking.signalChange();
+            }}
+          />
         </>
       )}
     </TimeTrackerShell>

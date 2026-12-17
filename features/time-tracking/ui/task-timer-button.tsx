@@ -4,7 +4,8 @@ import { useTimeTracking } from '@/features/time-tracking/model/time-tracking-pr
 import { lifeAreaName } from '@/features/time-tracking/ui/time-entry-fields';
 import { Button } from '@/shared/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
-import { cn } from '@/shared/lib/utils';
+import { ManualEntryDialog } from './manual-entry-dialog';
+import { TrackerSelect } from './tracker-controls';
 import { Play, Square } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState, type PointerEvent } from 'react';
@@ -24,6 +25,7 @@ export function TaskTimerButton({ title, taskId, weekLocalTaskId, projectId }: T
   const t = useTranslations('timeTracker');
   const tracking = useTimeTracking();
   const [open, setOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
   const [lifeAreaId, setLifeAreaId] = useState('');
   const active =
     tracking.entry != null &&
@@ -52,67 +54,68 @@ export function TaskTimerButton({ title, taskId, weekLocalTaskId, projectId }: T
     );
   }
 
+  const areaId = lifeAreaId || tracking.lifeAreas.find((item) => item.key === 'OTHER')?.id || '';
+
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground"
-          aria-label={t('startFromTask')}
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground"
+            aria-label={t('startFromTask')}
+            onPointerDown={keepDragStill}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <Play className="size-3.5" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent
+          align="end"
+          className="w-64 space-y-3"
           onPointerDown={keepDragStill}
           onClick={(event) => event.stopPropagation()}
         >
-          <Play className="size-3.5" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="w-64 space-y-3"
-        onPointerDown={keepDragStill}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <p className="truncate text-sm font-medium">{title}</p>
-        <div className="flex flex-wrap gap-1.5">
-          {tracking.lifeAreas.map((area) => {
-            const selected = (lifeAreaId || tracking.lifeAreas.find((item) => item.key === 'OTHER')?.id) === area.id;
-            const label = lifeAreaName(area, t as (key: string) => string);
-            return (
-              <button
-                key={area.id}
-                type="button"
-                className={cn(
-                  'rounded-full border px-2 py-1 text-xs',
-                  selected ? 'border-transparent text-white' : 'border-border'
-                )}
-                style={selected ? { backgroundColor: area.color } : undefined}
-                onClick={() => setLifeAreaId(area.id)}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-        <Button
-          type="button"
-          size="sm"
-          className="w-full"
-          disabled={tracking.busy}
-          onClick={() => {
-            void tracking.start({
-              title,
-              taskId,
-              weekLocalTaskId,
-              projectId: weekLocalTaskId ? null : projectId,
-              lifeAreaId: lifeAreaId || null,
-            });
+          <p className="truncate text-sm font-medium">{title}</p>
+          <TrackerSelect label={t('lifeArea')} value={areaId} onChange={setLifeAreaId}
+            options={tracking.lifeAreas.map((area) => ({
+              value: area.id, label: lifeAreaName(area, t), color: area.color,
+            }))} />
+          <Button
+            type="button"
+            size="sm"
+            className="w-full"
+            disabled={tracking.busy}
+            onClick={() => {
+              void tracking.start({
+                title,
+                taskId,
+                weekLocalTaskId,
+                projectId: weekLocalTaskId ? null : projectId,
+                lifeAreaId: lifeAreaId || null,
+              });
+              setOpen(false);
+            }}
+          >
+            {t('start')}
+          </Button>
+          <Button type="button" size="sm" variant="outline" className="w-full" onClick={() => {
             setOpen(false);
-          }}
-        >
-          {t('start')}
-        </Button>
-      </PopoverContent>
-    </Popover>
+            setManualOpen(true);
+          }}>
+            {t('addTime')}
+          </Button>
+        </PopoverContent>
+      </Popover>
+      <ManualEntryDialog
+        open={manualOpen}
+        initialDraft={{ title, taskId: taskId ?? '', weekLocalTaskId, projectId: projectId ?? '', lifeAreaId: areaId }}
+        lifeAreas={tracking.lifeAreas}
+        onOpenChange={setManualOpen}
+        onSaved={tracking.signalChange}
+      />
+    </>
   );
 }

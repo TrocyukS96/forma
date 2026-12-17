@@ -2389,6 +2389,7 @@
     "search": "Search",
     "searchPlaceholder": "Activity name",
     "allTasks": "All tasks",
+    "filters": "Filters",
     "clearFilters": "Clear filters",
     "emptyFiltered": "No entries match these filters.",
     "showMore": "Show more",

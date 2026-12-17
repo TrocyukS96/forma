@@ -1,5 +1,7 @@
 'use client';
 
+import { TrackerDate, TrackerSelect } from '@/features/time-tracking/ui/tracker-controls';
+
 import { SignInButton } from '@/features/auth';
 import { fetchLifeAreaGoals, fetchTimeAnalytics } from '@/entities/time-tracking/api/time-tracking-client';
 import { timeTrackingErrorText, useTimeTracking } from '@/features/time-tracking/model/time-tracking-provider';
@@ -8,7 +10,7 @@ import { AnalyticsDonut } from '@/features/time-tracking/ui/analytics-donut';
 import { AnalyticsProjects } from '@/features/time-tracking/ui/analytics-projects';
 import { LifeAreaGoalDialog } from '@/features/time-tracking/ui/life-area-goal-dialog';
 import { LifeAreaIcon } from '@/features/time-tracking/ui/life-area-icon';
-import { lifeAreaName, timeFieldClass } from '@/features/time-tracking/ui/time-entry-fields';
+import { lifeAreaName } from '@/features/time-tracking/ui/time-entry-fields';
 import { TimeTrackerShell } from '@/features/time-tracking/ui/time-tracker-shell';
 import { Link, usePathname, useRouter } from '@/i18n/routing';
 import { browserTimeZone, calendarDateOfInstant, isRealIsoDate } from '@/shared/lib/planner/calendar-date';
@@ -209,26 +211,22 @@ export function TimeAnalyticsPage() {
       ) : (
         <div className="space-y-4">
           <section className="space-y-2">
-            <div className="flex flex-wrap gap-1" role="group" aria-label={t('period')}>
-              {ANALYTICS_PRESETS.map((value) => (
-                <Button key={value} type="button" size="sm" variant={preset === value ? 'default' : 'outline'} onClick={() => choosePreset(value)}>
-                  {t(`periods.${value}`)}
-                </Button>
-              ))}
-            </div>
+            <TrackerSelect compact label={t('period')} value={preset}
+              onChange={(value) => choosePreset(value as AnalyticsPreset)}
+              options={ANALYTICS_PRESETS.map((item) => ({ value: item, label: t(`periods.${item}`) }))} />
             {preset === 'custom' ? (
               <div className="flex flex-wrap gap-2">
-                <input className={timeFieldClass} style={{ width: '11rem' }} type="date" aria-label={t('dateFrom')} value={customFrom} onChange={(event) => {
+                <TrackerDate label={t('dateFrom')} value={customFrom} onChange={(next) => {
                   const query = new URLSearchParams(params.toString());
                   query.set('preset', 'custom');
-                  query.set('dateFrom', event.target.value);
+                  query.set('dateFrom', next);
                   if (customTo) query.set('dateTo', customTo);
                   replaceQuery(query);
                 }} />
-                <input className={timeFieldClass} style={{ width: '11rem' }} type="date" aria-label={t('dateTo')} value={customTo} onChange={(event) => {
+                <TrackerDate label={t('dateTo')} value={customTo} onChange={(next) => {
                   const query = new URLSearchParams(params.toString());
                   query.set('preset', 'custom');
-                  query.set('dateTo', event.target.value);
+                  query.set('dateTo', next);
                   if (customFrom) query.set('dateFrom', customFrom);
                   replaceQuery(query);
                 }} />
@@ -340,132 +338,140 @@ export function TimeAnalyticsPage() {
                 )}
               </section>
 
-              <section className="rounded-xl border border-border bg-card p-3">
-                <h2 className="text-sm font-semibold">{t('analytics.projectsTitle')}</h2>
-                {view.projects.every((project) => project.ms <= 0) ? (
-                  <p className="mt-3 text-sm text-muted-foreground">{t('analytics.projectsEmpty')}</p>
-                ) : (
-                  <AnalyticsProjects
-                    projects={view.projects}
-                    locale={locale}
-                    projectName={(project) => (project.projectId || project.title ? project.title : t('noProject'))}
-                    taskName={(title) => title || t('noTask')}
-                    folderLabel={(folder) => t('analytics.inFolder', { folder })}
-                    expandLabel={(name) => t('analytics.expandProject', { name })}
-                    collapseLabel={(name) => t('analytics.collapseProject', { name })}
-                    entryLabel={(count) => t('summaryEntries', { count })}
-                  />
-                )}
-              </section>
-
-              <section className="rounded-xl border border-border bg-card p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold">{t('analytics.detailsTitle')}</h2>
-                  <Button type="button" size="sm" variant="outline" onClick={() => setSortDesc((value) => !value)}>{t('analytics.sortDuration')}</Button>
+              <details className="rounded-xl border bg-card p-4">
+                <summary className="cursor-pointer text-sm font-semibold">{t('analytics.projectsTitle')}</summary>
+                <div className="mt-3">
+                  {view.projects.every((project) => project.ms <= 0) ? (
+                    <p className="mt-3 text-sm text-muted-foreground">{t('analytics.projectsEmpty')}</p>
+                  ) : (
+                    <AnalyticsProjects
+                      projects={view.projects}
+                      locale={locale}
+                      projectName={(project) => (project.projectId || project.title ? project.title : t('noProject'))}
+                      taskName={(title) => title || t('noTask')}
+                      folderLabel={(folder) => t('analytics.inFolder', { folder })}
+                      expandLabel={(name) => t('analytics.expandProject', { name })}
+                      collapseLabel={(name) => t('analytics.collapseProject', { name })}
+                      entryLabel={(count) => t('summaryEntries', { count })}
+                    />
+                  )}
                 </div>
-                <div className="mt-2 overflow-x-auto">
-                  <table className="w-full min-w-[36rem] text-xs sm:text-sm">
-                    <thead className="text-muted-foreground">
-                      <tr>
-                        <th className="py-1 text-left font-medium">{t('analytics.area')}</th>
-                        <th className="py-1 text-right font-medium">{t('analytics.time')}</th>
-                        <th className="py-1 text-right font-medium">{t('analytics.share')}</th>
-                        <th className="py-1 text-right font-medium">{t('analytics.averagePerDay')}</th>
-                        <th className="py-1 text-right font-medium">{t('analytics.records')}</th>
-                        <th className="py-1 text-right font-medium">{t('analytics.change')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {sortedAreas.length === 0 ? (
-                        <tr><td className="py-3 text-muted-foreground" colSpan={6}>{t('analytics.areasEmpty')}</td></tr>
-                      ) : sortedAreas.map((area) => (
-                        <tr key={area.lifeAreaId ?? 'none'} className="border-t border-border">
-                          <td className="py-1.5">
-                            <span className="inline-flex items-center gap-2">
-                              <span className="size-2.5 rounded-full" style={{ backgroundColor: areaSwatch(area.color) }} aria-hidden />
-                              {area.lifeAreaId ? <Link href={historyHref(area.lifeAreaId)} className="hover:underline">{nameFor(area)}</Link> : nameFor(area)}
-                              {area.archived ? <span className="text-muted-foreground">{t('archived')}</span> : null}
-                            </span>
-                          </td>
-                          <td className="py-1.5 text-right tabular-nums">{formatAnalyticsDuration(area.ms, locale)}</td>
-                          <td className="py-1.5 text-right tabular-nums">{formatShare(area.share, locale)}</td>
-                          <td className="py-1.5 text-right tabular-nums">{formatAnalyticsDuration(area.averagePerDayMs, locale)}</td>
-                          <td className="py-1.5 text-right tabular-nums">{area.entryCount}</td>
-                          <td className="py-1.5 text-right text-muted-foreground tabular-nums">
-                            {area.previousMs <= 0 ? t('analytics.noComparison') : `${formatSignedDuration(area.deltaMs, locale)} · ${formatSignedPercent(area.percent, locale)}`}
-                          </td>
+              </details>
+
+              <details className="rounded-xl border bg-card p-4">
+                <summary className="cursor-pointer text-sm font-semibold">{t('analytics.detailsTitle')}</summary>
+                <div className="mt-3">
+                  <div className="flex items-center justify-end gap-2">
+                    <Button type="button" size="sm" variant="outline" onClick={() => setSortDesc((value) => !value)}>{t('analytics.sortDuration')}</Button>
+                  </div>
+                  <div className="mt-2 overflow-x-auto">
+                    <table className="w-full min-w-[36rem] text-xs sm:text-sm">
+                      <thead className="text-muted-foreground">
+                        <tr>
+                          <th className="py-1 text-left font-medium">{t('analytics.area')}</th>
+                          <th className="py-1 text-right font-medium">{t('analytics.time')}</th>
+                          <th className="py-1 text-right font-medium">{t('analytics.share')}</th>
+                          <th className="py-1 text-right font-medium">{t('analytics.averagePerDay')}</th>
+                          <th className="py-1 text-right font-medium">{t('analytics.records')}</th>
+                          <th className="py-1 text-right font-medium">{t('analytics.change')}</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {sortedAreas.length === 0 ? (
+                          <tr><td className="py-3 text-muted-foreground" colSpan={6}>{t('analytics.areasEmpty')}</td></tr>
+                        ) : sortedAreas.map((area) => (
+                          <tr key={area.lifeAreaId ?? 'none'} className="border-t border-border">
+                            <td className="py-1.5">
+                              <span className="inline-flex items-center gap-2">
+                                <span className="size-2.5 rounded-full" style={{ backgroundColor: areaSwatch(area.color) }} aria-hidden />
+                                {area.lifeAreaId ? <Link href={historyHref(area.lifeAreaId)} className="hover:underline">{nameFor(area)}</Link> : nameFor(area)}
+                                {area.archived ? <span className="text-muted-foreground">{t('archived')}</span> : null}
+                              </span>
+                            </td>
+                            <td className="py-1.5 text-right tabular-nums">{formatAnalyticsDuration(area.ms, locale)}</td>
+                            <td className="py-1.5 text-right tabular-nums">{formatShare(area.share, locale)}</td>
+                            <td className="py-1.5 text-right tabular-nums">{formatAnalyticsDuration(area.averagePerDayMs, locale)}</td>
+                            <td className="py-1.5 text-right tabular-nums">{area.entryCount}</td>
+                            <td className="py-1.5 text-right text-muted-foreground tabular-nums">
+                              {area.previousMs <= 0 ? t('analytics.noComparison') : `${formatSignedDuration(area.deltaMs, locale)} · ${formatSignedPercent(area.percent, locale)}`}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-              </section>
+              </details>
 
-              <section className="rounded-xl border border-border bg-card p-3">
-                <h2 className="text-sm font-semibold">{t('analytics.comparisonTitle')}</h2>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {t('analytics.previousRange', {
-                    from: formatCalendarLabel(view.comparisonPeriod.dateFrom, locale, true),
-                    to: formatCalendarLabel(view.comparisonPeriod.dateTo, locale, true),
-                  })}
-                </p>
-                {view.comparisonPeriod.lengthsDiffer ? (
+              <details className="rounded-xl border bg-card p-4">
+                <summary className="cursor-pointer text-sm font-semibold">{t('analytics.comparisonTitle')}</summary>
+                <div className="mt-3">
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {t('analytics.lengthsDiffer', { current: view.period.calendarDays, previous: view.comparisonPeriod.calendarDays })}
+                    {t('analytics.previousRange', {
+                      from: formatCalendarLabel(view.comparisonPeriod.dateFrom, locale, true),
+                      to: formatCalendarLabel(view.comparisonPeriod.dateTo, locale, true),
+                    })}
                   </p>
-                ) : null}
-                <div className="mt-2 overflow-x-auto">
-                  <table className="w-full min-w-[28rem] text-sm">
-                    <thead className="text-xs text-muted-foreground">
-                      <tr>
-                        <th className="py-1 text-left font-medium">{t('analytics.metric')}</th>
-                        <th className="py-1 text-right font-medium">{t('analytics.currentValue')}</th>
-                        <th className="py-1 text-right font-medium">{t('analytics.previousValue')}</th>
-                        <th className="py-1 text-right font-medium">{t('analytics.absoluteChange')}</th>
-                        <th className="py-1 text-right font-medium">{t('analytics.percentChange')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <ComparisonRow label={t('analytics.total')} current={formatAnalyticsDuration(view.comparison.total.current, locale)} previous={formatAnalyticsDuration(view.comparison.total.previous, locale)} delta={formatSignedDuration(view.comparison.total.delta, locale)} percent={view.comparison.previousEmpty ? null : formatSignedPercent(view.comparison.total.percent, locale)} emptyLabel={t('analytics.noComparison')} />
-                      <ComparisonRow label={t('analytics.average')} current={formatAnalyticsDuration(view.comparison.averageMs.current, locale)} previous={formatAnalyticsDuration(view.comparison.averageMs.previous, locale)} delta={formatSignedDuration(view.comparison.averageMs.delta, locale)} percent={view.comparison.previousEmpty ? null : formatSignedPercent(view.comparison.averageMs.percent, locale)} emptyLabel={t('analytics.noComparison')} />
-                      <ComparisonRow label={t('analytics.entries')} current={String(view.comparison.entryCount.current)} previous={String(view.comparison.entryCount.previous)} delta={formatSignedCount(view.comparison.entryCount.delta)} percent={view.comparison.entryCount.previous === 0 ? null : formatSignedPercent(view.comparison.entryCount.percent, locale)} emptyLabel={t('analytics.noComparison')} />
-                      <ComparisonRow label={t('analytics.daysWithTime')} current={String(view.comparison.daysWithTime.current)} previous={String(view.comparison.daysWithTime.previous)} delta={formatSignedCount(view.comparison.daysWithTime.delta)} percent={view.comparison.daysWithTime.previous === 0 ? null : formatSignedPercent(view.comparison.daysWithTime.percent, locale)} emptyLabel={t('analytics.noComparison')} />
-                    </tbody>
-                  </table>
+                  {view.comparisonPeriod.lengthsDiffer ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {t('analytics.lengthsDiffer', { current: view.period.calendarDays, previous: view.comparisonPeriod.calendarDays })}
+                    </p>
+                  ) : null}
+                  <div className="mt-2 overflow-x-auto">
+                    <table className="w-full min-w-[28rem] text-sm">
+                      <thead className="text-xs text-muted-foreground">
+                        <tr>
+                          <th className="py-1 text-left font-medium">{t('analytics.metric')}</th>
+                          <th className="py-1 text-right font-medium">{t('analytics.currentValue')}</th>
+                          <th className="py-1 text-right font-medium">{t('analytics.previousValue')}</th>
+                          <th className="py-1 text-right font-medium">{t('analytics.absoluteChange')}</th>
+                          <th className="py-1 text-right font-medium">{t('analytics.percentChange')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <ComparisonRow label={t('analytics.total')} current={formatAnalyticsDuration(view.comparison.total.current, locale)} previous={formatAnalyticsDuration(view.comparison.total.previous, locale)} delta={formatSignedDuration(view.comparison.total.delta, locale)} percent={view.comparison.previousEmpty ? null : formatSignedPercent(view.comparison.total.percent, locale)} emptyLabel={t('analytics.noComparison')} />
+                        <ComparisonRow label={t('analytics.average')} current={formatAnalyticsDuration(view.comparison.averageMs.current, locale)} previous={formatAnalyticsDuration(view.comparison.averageMs.previous, locale)} delta={formatSignedDuration(view.comparison.averageMs.delta, locale)} percent={view.comparison.previousEmpty ? null : formatSignedPercent(view.comparison.averageMs.percent, locale)} emptyLabel={t('analytics.noComparison')} />
+                        <ComparisonRow label={t('analytics.entries')} current={String(view.comparison.entryCount.current)} previous={String(view.comparison.entryCount.previous)} delta={formatSignedCount(view.comparison.entryCount.delta)} percent={view.comparison.entryCount.previous === 0 ? null : formatSignedPercent(view.comparison.entryCount.percent, locale)} emptyLabel={t('analytics.noComparison')} />
+                        <ComparisonRow label={t('analytics.daysWithTime')} current={String(view.comparison.daysWithTime.current)} previous={String(view.comparison.daysWithTime.previous)} delta={formatSignedCount(view.comparison.daysWithTime.delta)} percent={view.comparison.daysWithTime.previous === 0 ? null : formatSignedPercent(view.comparison.daysWithTime.percent, locale)} emptyLabel={t('analytics.noComparison')} />
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-              </section>
+              </details>
 
-              <section className="rounded-xl border border-border bg-card p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold">{t('analytics.goalsTitle')}</h2>
-                  <Button type="button" size="sm" variant="outline" onClick={() => setGoalOpen(true)}>{t('analytics.manageGoals')}</Button>
+              <details className="rounded-xl border bg-card p-4">
+                <summary className="cursor-pointer text-sm font-semibold">{t('analytics.goalsTitle')}</summary>
+                <div className="mt-3">
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <Button type="button" size="sm" variant="outline" onClick={() => setGoalOpen(true)}>{t('analytics.manageGoals')}</Button>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {goals ? t('analytics.goalsWeek', { from: formatCalendarLabel(goals.week.dateFrom, locale, true), to: formatCalendarLabel(goals.week.dateTo, locale, true) }) : t('analytics.goalsHint')}
+                  </p>
+                  {goals && goals.week.through < goals.week.dateTo ? (
+                    <p className="text-xs text-muted-foreground">{t('analytics.goalsThrough', { date: formatCalendarLabel(goals.week.through, locale, true) })}</p>
+                  ) : null}
+                  {participating.length === 0 ? (
+                    <p className="mt-3 text-sm text-muted-foreground">{t('analytics.goalsEmpty')}</p>
+                  ) : (
+                    <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {participating.map((goal) => (
+                        <li key={goal.id} className="rounded-lg border border-border px-3 py-2">
+                          <div className="flex items-center gap-2">
+                            <LifeAreaIcon name={goal.lifeArea.icon} className="size-4" />
+                            <p className="min-w-0 flex-1 truncate text-sm font-medium">{lifeAreaName(goal.lifeArea, translate)}</p>
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground">{goalLine(goal, locale, t)}</p>
+                          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+                            <div className="h-full rounded-full" style={{ width: `${goalRatio(goal) * 100}%`, backgroundColor: areaSwatch(goal.lifeArea.color) }} />
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground">{goal.status ? t(`analytics.status.${STATUS_KEY[goal.status]}`) : ''}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {goals ? t('analytics.goalsWeek', { from: formatCalendarLabel(goals.week.dateFrom, locale, true), to: formatCalendarLabel(goals.week.dateTo, locale, true) }) : t('analytics.goalsHint')}
-                </p>
-                {goals && goals.week.through < goals.week.dateTo ? (
-                  <p className="text-xs text-muted-foreground">{t('analytics.goalsThrough', { date: formatCalendarLabel(goals.week.through, locale, true) })}</p>
-                ) : null}
-                {participating.length === 0 ? (
-                  <p className="mt-3 text-sm text-muted-foreground">{t('analytics.goalsEmpty')}</p>
-                ) : (
-                  <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-                    {participating.map((goal) => (
-                      <li key={goal.id} className="rounded-lg border border-border px-3 py-2">
-                        <div className="flex items-center gap-2">
-                          <LifeAreaIcon name={goal.lifeArea.icon} className="size-4" />
-                          <p className="min-w-0 flex-1 truncate text-sm font-medium">{lifeAreaName(goal.lifeArea, translate)}</p>
-                        </div>
-                        <p className="mt-1 text-xs text-muted-foreground">{goalLine(goal, locale, t)}</p>
-                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
-                          <div className="h-full rounded-full" style={{ width: `${goalRatio(goal) * 100}%`, backgroundColor: areaSwatch(goal.lifeArea.color) }} />
-                        </div>
-                        <p className="mt-1 text-xs text-muted-foreground">{goal.status ? t(`analytics.status.${STATUS_KEY[goal.status]}`) : ''}</p>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
+              </details>
             </>
           ) : null}
           <LifeAreaGoalDialog

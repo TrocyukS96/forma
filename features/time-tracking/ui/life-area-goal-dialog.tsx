@@ -1,5 +1,7 @@
 'use client';
 
+import { TrackerSelect } from '@/features/time-tracking/ui/tracker-controls';
+
 import {
   createLifeAreaGoal,
   deleteLifeAreaGoal,
@@ -159,14 +161,11 @@ export function LifeAreaGoalDialog({
             {area ? (
               <p className="text-sm font-medium">{lifeAreaName(area, translate)}</p>
             ) : (
-              <label className="block space-y-1 text-sm">
+              <div className="space-y-1 text-sm">
                 <span>{t('lifeArea')}</span>
-                <select className={timeFieldClass} value={lifeAreaId} onChange={(event) => setPickedId(event.target.value)}>
-                  {choices.map((item) => (
-                    <option key={item.id} value={item.id}>{lifeAreaName(item, translate)}</option>
-                  ))}
-                </select>
-              </label>
+                <TrackerSelect label={t('lifeArea')} value={lifeAreaId} onChange={setPickedId}
+                  options={choices.map((item) => ({ value: item.id, label: lifeAreaName(item, translate), color: item.color }))} />
+              </div>
             )}
             {selected?.archivedAt ? <p className="text-xs text-muted-foreground">{t('goals.archivedKept')}</p> : null}
             <div className="flex flex-wrap gap-1">

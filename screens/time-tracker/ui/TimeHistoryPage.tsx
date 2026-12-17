@@ -1,5 +1,7 @@
 'use client';
 
+import { TrackerDate, TrackerSelect } from '@/features/time-tracking/ui/tracker-controls';
+
 import { SignInButton } from '@/features/auth';
 import {
   createIdempotencyKey,
@@ -11,7 +13,7 @@ import {
 import { useServerPlannerOptions } from '@/features/time-tracking/model/use-server-planner-options';
 import { timeTrackingErrorText, useTimeTracking } from '@/features/time-tracking/model/time-tracking-provider';
 import { DayTimeline } from '@/features/time-tracking/ui/day-timeline';
-import { lifeAreaName, timeFieldClass } from '@/features/time-tracking/ui/time-entry-fields';
+import { lifeAreaName } from '@/features/time-tracking/ui/time-entry-fields';
 import { ManualEntryDialog } from '@/features/time-tracking/ui/manual-entry-dialog';
 import { TimeTrackerShell } from '@/features/time-tracking/ui/time-tracker-shell';
 import { browserTimeZone, calendarDateOfInstant, zonedDayStart } from '@/shared/lib/planner/calendar-date';
@@ -137,6 +139,7 @@ export function TimeHistoryPage() {
     return params;
   }, [lifeAreaIds, projectIds, range, search, source, taskId, timeZone]);
 
+  const filterCount = lifeAreaIds.length + projectIds.length + [taskId, source, search].filter(Boolean).length;
   const filterKey = filters && tracking.userId ? JSON.stringify({ filters, revision: tracking.revision }) : '';
 
   useEffect(() => {
@@ -260,17 +263,21 @@ export function TimeHistoryPage() {
         <>
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex flex-wrap gap-2">
-              <select className={timeFieldClass} style={{ width: 'auto' }} aria-label={t('period')} value={preset} onChange={(event) => setPreset(event.target.value as HistoryPreset)}>
-                {presets.map((item) => (
-                  <option key={item} value={item}>{t(`periods.${item}`)}</option>
-                ))}
-              </select>
-              {preset === 'custom' ? (
+              <TrackerSelect compact label={t('period')} value={preset}
+                onChange={(value) => {
+                  setPreset(value as HistoryPreset);
+                  if (value === 'custom' && today) {
+                    if (!customFrom) setCustomFrom(today);
+                    if (!customTo) setCustomTo(today);
+                  }
+                }}
+                options={presets.map((item) => ({ value: item, label: t(`periods.${item}`) }))} />
+              {preset === 'custom' && (
                 <>
-                  <Input type="date" aria-label={t('dateFrom')} value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} />
-                  <Input type="date" aria-label={t('dateTo')} value={customTo} onChange={(event) => setCustomTo(event.target.value)} />
+                  <TrackerDate label={t('dateFrom')} value={customFrom} onChange={setCustomFrom} />
+                  <TrackerDate label={t('dateTo')} value={customTo} onChange={setCustomTo} />
                 </>
-              ) : null}
+              )}
             </div>
             <Button type="button" onClick={() => setEditor('new')}>
               <Plus />
@@ -278,80 +285,62 @@ export function TimeHistoryPage() {
             </Button>
           </div>
 
-          <section className="grid gap-2 rounded-2xl border border-border bg-card p-4 sm:grid-cols-2">
-            <FilterChecks
-              label={t('lifeArea')}
-              options={areas.map((area) => ({ id: area.id, label: `${lifeAreaName(area, t as (key: string) => string)}${area.archivedAt ? ` (${t('archived')})` : ''}` }))}
-              selected={lifeAreaIds}
-              onChange={setLifeAreaIds}
-            />
-            <FilterChecks
-              label={t('project')}
-              options={[
-                { id: 'none', label: t('noProject') },
-                ...planner.projects.map((project) => ({ id: project.id, label: project.title })),
-              ]}
-              selected={projectIds}
-              onChange={setProjectIds}
-            />
-            <label className="space-y-1.5 text-xs font-medium text-muted-foreground">
-              {t('task')}
-              <select className={timeFieldClass} value={taskId} onChange={(event) => setTaskId(event.target.value)}>
-                <option value="">{t('allTasks')}</option>
-                <option value="none">{t('noTask')}</option>
-                {planner.tasks.map((task) => (
-                  <option key={task.id} value={task.id}>{task.title}</option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1.5 text-xs font-medium text-muted-foreground">
-              {t('source')}
-              <select className={timeFieldClass} value={source} onChange={(event) => setSource(event.target.value as '' | 'TIMER' | 'MANUAL')}>
-                <option value="">{t('sourceAll')}</option>
-                <option value="TIMER">{t('sourceTimer')}</option>
-                <option value="MANUAL">{t('sourceManual')}</option>
-              </select>
-            </label>
-            <label className="space-y-1.5 text-xs font-medium text-muted-foreground sm:col-span-2">
-              {t('search')}
-              <Input value={searchInput} placeholder={t('searchPlaceholder')} onChange={(event) => setSearchInput(event.target.value)} />
-            </label>
-            <Button type="button" variant="ghost" className="justify-self-start" onClick={clearFilters}>
-              {t('clearFilters')}
-            </Button>
-          </section>
+          <details className="rounded-xl border bg-card px-4 py-3">
+            <summary className="cursor-pointer text-sm font-medium">
+              {t('filters')}{filterCount > 0 && ` (${filterCount})`}
+            </summary>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <FilterChecks
+                label={t('lifeArea')}
+                options={areas.map((area) => ({ id: area.id, label: `${lifeAreaName(area, t as (key: string) => string)}${area.archivedAt ? ` (${t('archived')})` : ''}` }))}
+                selected={lifeAreaIds}
+                onChange={setLifeAreaIds}
+              />
+              <FilterChecks
+                label={t('project')}
+                options={[
+                  { id: 'none', label: t('noProject') },
+                  ...planner.projects.map((project) => ({ id: project.id, label: project.title })),
+                ]}
+                selected={projectIds}
+                onChange={setProjectIds}
+              />
+              <div className="space-y-1.5 text-xs font-medium text-muted-foreground">
+                {t('task')}
+                <TrackerSelect label={t('task')} value={taskId} onChange={setTaskId} options={[
+                  { value: '', label: t('allTasks') },
+                  { value: 'none', label: t('noTask') },
+                  ...planner.tasks.map((task) => ({ value: task.id, label: task.title })),
+                ]} />
+              </div>
+              <div className="space-y-1.5 text-xs font-medium text-muted-foreground">
+                {t('source')}
+                <TrackerSelect label={t('source')} value={source} onChange={(next) => setSource(next as typeof source)} options={[
+                  { value: '', label: t('sourceAll') },
+                  { value: 'TIMER', label: t('sourceTimer') },
+                  { value: 'MANUAL', label: t('sourceManual') },
+                ]} />
+              </div>
+              <label className="space-y-1.5 text-xs font-medium text-muted-foreground sm:col-span-2">
+                {t('search')}
+                <Input value={searchInput} placeholder={t('searchPlaceholder')} onChange={(event) => setSearchInput(event.target.value)} />
+              </label>
+              <Button type="button" variant="ghost" className="justify-self-start" onClick={clearFilters}>
+                {t('clearFilters')}
+              </Button>
+            </div>
+          </details>
 
-          {visibleSummary ? (
-            <section className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-2">
-              <div>
-                <p className="text-xs text-muted-foreground">{t('summaryTotal')}</p>
-                <p className="font-mono text-2xl tabular-nums">{formatElapsed(visibleSummary.totalMs)}</p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">{t('summaryEntries', { count: visibleSummary.entryCount })}</p>
-                <p className="text-sm">{t('summaryAverage', { time: formatElapsed(visibleSummary.averagePerCalendarDayMs), days: visibleSummary.calendarDays })}</p>
-                <p className="text-xs text-muted-foreground">{t('summaryDaysWithTime', { count: visibleSummary.daysWithTime })}</p>
-              </div>
-              {visibleSummary.activeMs > 0 ? (
-                <p className="text-xs text-muted-foreground sm:col-span-2">{t('summaryProvisional', { time: formatElapsed(visibleSummary.activeMs) })}</p>
-              ) : null}
-              <ul className="space-y-1 text-sm sm:col-span-2">
-                {visibleSummary.byLifeArea.map((area) => (
-                  <li key={area.lifeAreaId ?? area.key ?? 'none'} className="flex items-center justify-between gap-3">
-                    <span className="inline-flex min-w-0 items-center gap-2">
-                      <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: area.color ?? '#9299A4' }} />
-                      <span className="truncate">
-                        {area.key
-                          ? lifeAreaName({ key: area.key, title: area.title, titleOverridden: area.titleOverridden }, t as (key: string) => string)
-                          : t('lifeAreas.OTHER')}
-                      </span>
-                    </span>
-                    <span className="font-mono tabular-nums">{formatElapsed(area.ms)}</span>
-                  </li>
-                ))}
-              </ul>
+          {visibleSummary && (
+            <section className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <span className="text-sm text-muted-foreground">{t('summaryTotal')}</span>
+              <strong className="text-xl tabular-nums">{formatElapsed(visibleSummary.totalMs)}</strong>
+              <span className="text-sm text-muted-foreground">{t('summaryEntries', { count: visibleSummary.entryCount })}</span>
+              {visibleSummary.activeMs > 0 && (
+                <span className="text-xs text-muted-foreground">{t('summaryProvisional', { time: formatElapsed(visibleSummary.activeMs) })}</span>
+              )}
             </section>
-          ) : null}
+          )}
 
           {loadError ? <p className="text-sm text-destructive">{loadError}</p> : null}
           {loading && visibleEntries.length === 0 ? <p className="text-sm text-muted-foreground">{t('loading')}</p> : null}
@@ -448,7 +437,14 @@ export function TimeHistoryPage() {
             entry={editor && editor !== 'new' ? editor : null}
             lifeAreas={areas}
             onOpenChange={(open) => { if (!open) setEditor(null); }}
-            onSaved={reload}
+            onSaved={(date) => {
+              if (range && (date < range.dateFrom || date > range.dateTo)) {
+                setCustomFrom(date);
+                setCustomTo(date);
+                setPreset('custom');
+              }
+              reload();
+            }}
           />
           <AlertDialog open={pendingDelete != null} onOpenChange={(open) => { if (!open) setPendingDelete(null); }}>
             <AlertDialogContent>

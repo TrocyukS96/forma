@@ -1,5 +1,5 @@
-import { LesokLogo } from '@/shared/ui/lesok-logo';
-import { cn } from '@/shared/lib/utils';
+import Image from 'next/image';
+import mark from '@/app/icon.svg';
 
 interface AppLogoProps {
   className?: string;
@@ -8,8 +8,6 @@ interface AppLogoProps {
 
 export function AppLogo({ className, size = 40 }: AppLogoProps) {
   return (
-    <span role="img" aria-label="Lesok" className={cn('inline-flex shrink-0', className)}>
-      <LesokLogo size={size} />
-    </span>
+    <Image src={mark} alt="Forma" width={size} height={size} className={className} unoptimized />
   );
 }

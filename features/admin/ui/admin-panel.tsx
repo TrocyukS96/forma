@@ -54,7 +54,7 @@ export function AdminPanel({
     <FeatureGate
       feature="admin_panel"
       fallback={
-        <div className="rounded-xl border border-border p-8 text-center">
+        <div className="max-w-lg">
           <h1 className="text-xl font-semibold">{t('accessDeniedTitle')}</h1>
           <p className="text-muted-foreground mt-2">{t('accessDeniedDescription')}</p>
         </div>

@@ -15,7 +15,7 @@ export function ProfileView({ profile }: ProfileViewProps) {
     <FeatureGate
       feature="profile"
       fallback={
-        <div className="rounded-xl border border-border p-8 text-center">
+        <div className="max-w-lg">
           <h1 className="text-xl font-semibold">{t('authRequiredTitle')}</h1>
           <p className="text-muted-foreground mt-2">{t('authRequiredDescription')}</p>
         </div>

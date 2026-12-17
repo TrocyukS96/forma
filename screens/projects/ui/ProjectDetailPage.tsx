@@ -66,7 +66,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
 
   if (!project) {
     return (
-      <div className="mx-auto max-w-lg space-y-3 py-16 text-center">
+      <div className="max-w-lg space-y-3">
         <h1 className="text-2xl font-semibold">{t('notFound')}</h1>
         <Button asChild>
           <Link href="/projects">{t('backToList')}</Link>

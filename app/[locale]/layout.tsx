@@ -11,7 +11,6 @@ import { ItemTypeProvider } from '@/features/item-types';
 import { ReflectionQuestionProvider } from '@/features/reflection-questions';
 import { routing } from '@/i18n/routing';
 import type { Metadata } from 'next';
-import { Manrope } from 'next/font/google';
 import { hasLocale, NextIntlClientProvider } from 'next-intl';
 import { getMessages, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
@@ -28,24 +27,15 @@ import { TimeTrackingProvider } from '@/features/time-tracking/model/time-tracki
 import { LayoutShell } from '@/widgets/layout-shell';
 import '../globals.css';
 
-const manrope = Manrope({
-  variable: '--font-manrope',
-  subsets: ['latin', 'cyrillic'],
-});
-
 export const metadata: Metadata = {
   metadataBase: new URL('https://mindhaven.com'),
-  title: 'Lesok',
-  description: 'Выращивай свои цели',
-  icons: {
-    icon: [{ url: '/lesok-mark.svg', type: 'image/svg+xml' }],
-  },
+  title: 'Forma',
+  description: 'Цели, задачи и привычки в одном месте',
   openGraph: {
-    title: 'Lesok',
-    description: 'Выращивай свои цели',
+    title: 'Forma',
+    description: 'Цели, задачи и привычки в одном месте',
     url: 'https://mindhaven.com',
-    siteName: 'Lesok',
-    images: ['/og.jpg'],
+    siteName: 'Forma',
   },
 };
 
@@ -112,7 +102,7 @@ export default async function LocaleLayout({
           }}
         />
       </head>
-      <body className={`${manrope.variable} ${manrope.className}`}>
+      <body className="font-sans antialiased">
         <NextIntlClientProvider messages={messages}>
           <ThemeSync />
           <AuthSessionProvider>

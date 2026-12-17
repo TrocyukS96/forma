@@ -361,7 +361,7 @@ export function FinancePage({ initialBooks = null, initialCategories = null, ini
       ) : (
       <>
 
-      <Card className="overflow-hidden border-0 bg-gradient-to-br from-emerald-700 to-emerald-900 text-white">
+      <Card className="overflow-hidden bg-muted/50">
         <CardContent className="p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -398,7 +398,7 @@ export function FinancePage({ initialBooks = null, initialCategories = null, ini
                   }
                 >
                   <SelectTrigger
-                    className="w-full border-white/30 bg-white/10 text-white hover:bg-white/20 focus-visible:ring-white/30 data-[placeholder]:text-white/70 [&_svg]:text-white/70"
+                    className="w-full bg-background"
                     aria-label={t('selectAccount')}
                   >
                     <SelectValue placeholder={t('selectAccount')} />
@@ -427,14 +427,14 @@ export function FinancePage({ initialBooks = null, initialCategories = null, ini
                       variant="ghost"
                       size="icon"
                       onClick={() => openAccountFormForEdit(selectedAccount.id)}
-                      className="shrink-0 text-white hover:bg-white/20 hover:text-white"
+                      className="shrink-0 text-muted-foreground hover:bg-accent hover:text-foreground"
                       aria-label={t('editAccount')}
                     >
                       <Pencil size={18} />
                     </Button>
                     <AccountDeleteButton
                       account={selectedAccount}
-                      className="text-white hover:bg-white/20 hover:text-white"
+                      className="text-muted-foreground hover:bg-accent hover:text-foreground"
                     />
                   </>
                 )}

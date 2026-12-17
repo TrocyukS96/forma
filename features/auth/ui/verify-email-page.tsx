@@ -53,8 +53,8 @@ export async function VerifyEmailPage({ token, status: forcedStatus }: VerifyEma
           : t('verifyInvalidDescription');
 
   return (
-    <div className="mx-auto flex min-h-[60vh] max-w-md items-center">
-      <div className="w-full rounded-xl border border-border bg-background p-8 text-center shadow-sm">
+    <div className="max-w-md">
+      <div className="w-full">
         <h1 className="text-2xl font-semibold">{title}</h1>
         <p className="mt-3 text-sm text-muted-foreground">{description}</p>
         <div className="mt-6 space-y-3">

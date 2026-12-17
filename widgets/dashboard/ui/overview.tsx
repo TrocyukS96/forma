@@ -5,7 +5,6 @@ import type { Task } from '@/entities/task/model/types';
 import { isAuthenticatedUser } from '@/entities/user';
 import { useAccess } from '@/features/access';
 import { Link } from '@/i18n/routing';
-import { getTreeStage, treeVariant } from '@/shared/lib/forest/tree-stage';
 import { getDateLocale } from '@/shared/lib/date-locale';
 import { getHabitToday, getHabitWeekDates } from '@/shared/lib/habit/habit-date';
 import { ensureHabitShape, isHabitDayMet } from '@/shared/lib/habit/habit-progress';
@@ -15,10 +14,8 @@ import { useStore } from '@/shared/store/store-config';
 import { Button } from '@/shared/ui/button';
 import { cn } from '@/shared/lib/utils';
 import { format } from 'date-fns';
-import { Apple, Check, Footprints, Leaf, Plus, Sprout } from 'lucide-react';
+import { Trophy, Check, ListChecks, Repeat2, Plus, Target } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { ForestBackdrop } from './forest-backdrop';
-import { TreeIllustration } from './tree-illustration';
 
 function dateKey(value: string | undefined): string | null {
   if (!value) return null;
@@ -37,8 +34,9 @@ function stepsForGoal(goal: Goal, tasks: Task[]) {
   return goal.tasks ?? [];
 }
 
-export function ForestDashboard() {
+export function Overview() {
   const t = useTranslations('dashboard');
+  const sidebar = useTranslations('sidebar');
   const tPriority = useTranslations('priorities');
   const locale = useLocale();
   const dateLocale = getDateLocale(locale);
@@ -58,8 +56,8 @@ export function ForestDashboard() {
   if (!hydrated) {
     return (
       <div>
-        <div className="-mt-14 h-[calc(3.5rem+1rem+16rem)] animate-pulse bg-muted sm:-mt-16 sm:h-[calc(4rem+1.5rem+20rem)] lg:h-[calc(4rem+2rem+20rem)]" />
-        <div className="grid grid-cols-2 gap-3 px-3 py-6 sm:grid-cols-4 sm:px-4">
+        <div className="h-32 animate-pulse rounded-xl bg-muted" />
+        <div className="grid grid-cols-2 gap-3 py-6 sm:grid-cols-4">
           <div className="h-24 animate-pulse rounded-2xl bg-muted" />
           <div className="h-24 animate-pulse rounded-2xl bg-muted" />
           <div className="h-24 animate-pulse rounded-2xl bg-muted" />
@@ -70,10 +68,10 @@ export function ForestDashboard() {
   }
 
   const today = getHabitToday();
-  const treeCount = goals.length;
+  const goalCount = goals.length;
   const completedSteps = tasks.filter((task) => task.completed).length;
   const activeHabits = habits.length;
-  const fruits = goals.filter((goal) => goal.progress >= 100).length;
+  const finishedGoals = goals.filter((goal) => goal.progress >= 100).length;
   const name = isAuthenticatedUser(profile) ? profile.name?.trim() : '';
   const weekDates = getHabitWeekDates(today);
   const deadlineDays = new Set(
@@ -96,34 +94,28 @@ export function ForestDashboard() {
     .slice(0, 3);
 
   return (
-    <div>
-      <section className="relative -mt-14 h-[calc(3.5rem+1rem+16rem)] overflow-hidden sm:-mt-16 sm:h-[calc(4rem+1.5rem+20rem)] lg:h-[calc(4rem+2rem+20rem)]">
-        <ForestBackdrop />
-        <div className="absolute inset-0 bg-gradient-to-r from-background/70 from-0% via-background/40 via-[20%] to-transparent to-[48%]" />
-        <div className="relative flex h-full flex-col px-3 sm:px-4">
-          <div className="mt-auto flex h-64 flex-col justify-center space-y-3 sm:h-80">
-            <p className="text-sm text-foreground/80">{name ? t('greeting', { name }) : t('greetingGuest')}</p>
-            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('heroTitle')}</h1>
-            <p className="max-w-xl text-sm text-foreground/80 sm:text-base">
-              {t('heroSubtitle', { trees: treeCount, steps: tasks.length })}
-            </p>
-          </div>
-        </div>
+    <div className="space-y-8">
+      <section className="max-w-3xl">
+        {name && <p className="mb-2 text-sm font-medium text-muted-foreground">{t('greeting', { name })}</p>}
+        <h1>{t('heroTitle')}</h1>
+        <p>{t('heroSubtitle')}</p>
+        {profile.role === 'GUEST' && (
+          <p className="mt-3 text-xs leading-5 text-muted-foreground">{sidebar('guestStorageHint')}</p>
+        )}
       </section>
 
-      <div className="space-y-6 px-3 py-6 sm:px-4">
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat icon={Sprout} value={treeCount} label={t('statsTrees', { count: treeCount })} />
-        <Stat icon={Footprints} value={completedSteps} label={t('statsSteps', { count: completedSteps })} />
-        <Stat icon={Leaf} value={activeHabits} label={t('statsHabits', { count: activeHabits })} />
-        <Stat icon={Apple} value={fruits} label={t('statsFruits', { count: fruits })} />
+        <Stat icon={Target} value={goalCount} label={t('statsTrees')} />
+        <Stat icon={ListChecks} value={completedSteps} label={t('statsSteps')} />
+        <Stat icon={Repeat2} value={activeHabits} label={t('statsHabits')} />
+        <Stat icon={Trophy} value={finishedGoals} label={t('statsFruits')} />
       </section>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(18rem,0.9fr)]">
         <div className="space-y-6">
           {showGoals ? (
-            <section className="rounded-2xl border bg-card/80 p-4 sm:p-5">
-              <div className="mb-4 flex items-center justify-between gap-3">
+            <section className="rounded-2xl border bg-card p-4 sm:p-5">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-semibold">{t('forestSection')}</h2>
                 <Button size="sm" onClick={() => openGoalForm()}>
                   <Plus size={16} />
@@ -142,12 +134,9 @@ export function ForestDashboard() {
                       <Link
                         key={goal.id}
                         href={`/goals/${goal.id}`}
-                        className="w-44 shrink-0 rounded-2xl border bg-background/70 p-3 motion-safe:transition-transform motion-safe:hover:scale-[1.02] sm:w-52"
+                        className="w-44 shrink-0 rounded-2xl border bg-background/70 p-3 transition-colors hover:bg-muted sm:w-52"
                       >
-                        <div className="h-28 rounded-xl bg-primary/5">
-                          <TreeIllustration stage={getTreeStage(progress)} variant={treeVariant(goal.id)} />
-                        </div>
-                        <p className="mt-3 truncate font-medium">{goal.title}</p>
+                        <p className="truncate font-medium">{goal.title}</p>
                         <p className="mt-1 text-xs text-muted-foreground">{t('stepsCount', { count: steps.length })}</p>
                         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-primary/15">
                           <div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />
@@ -165,7 +154,7 @@ export function ForestDashboard() {
           ) : null}
 
           {showTasks ? (
-            <section className="rounded-2xl border bg-card/80 p-4 sm:p-5">
+            <section className="rounded-2xl border bg-card p-4 sm:p-5">
               <div className="mb-3 flex items-center justify-between gap-3">
                 <h2 className="text-lg font-semibold">{t('upcoming')}</h2>
                 <Link href="/tasks" className="text-sm text-primary hover:underline">
@@ -212,7 +201,7 @@ export function ForestDashboard() {
         <div className="space-y-6">
           <MonthCalendar today={today} marked={deadlineDays} />
           {showTasks ? (
-            <section className="rounded-2xl border bg-card/80 p-4 sm:p-5">
+            <section className="rounded-2xl border bg-card p-4 sm:p-5">
               <h2 className="text-lg font-semibold">{t('todayTrail')}</h2>
               {todaySteps.length === 0 ? (
                 <p className="mt-3 text-sm text-muted-foreground">{t('todayEmpty')}</p>
@@ -233,10 +222,10 @@ export function ForestDashboard() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {showHabits ? (
-          <section className="rounded-2xl border bg-card/80 p-4 sm:p-5">
+          <section className="rounded-2xl border bg-card p-4 sm:p-5">
             <div className="mb-3 flex items-center justify-between gap-3">
               <h2 className="flex items-center gap-2 text-lg font-semibold">
-                <Leaf size={18} className="text-primary" />
+                <Repeat2 size={18} className="text-primary" />
                 {t('habitsPreview')}
               </h2>
               <Link href="/habits" className="text-sm text-primary hover:underline">
@@ -276,7 +265,7 @@ export function ForestDashboard() {
         ) : null}
 
         {showJournal ? (
-          <section className="rounded-2xl border bg-card/80 p-4 sm:p-5">
+          <section className="rounded-2xl border bg-card p-4 sm:p-5">
             <div className="mb-3 flex items-center justify-between gap-3">
               <h2 className="text-lg font-semibold">{t('journalPreview')}</h2>
               <Link href="/journal" className="text-sm text-primary hover:underline">
@@ -303,7 +292,6 @@ export function ForestDashboard() {
           </section>
         ) : null}
       </div>
-      </div>
     </div>
   );
 }
@@ -313,15 +301,17 @@ function Stat({
   value,
   label,
 }: {
-  icon: typeof Sprout;
+  icon: typeof Target;
   value: number;
   label: string;
 }) {
   return (
-    <div className="rounded-2xl border bg-card/80 px-4 py-4">
-      <Icon size={18} className="text-primary" />
+    <div className="rounded-2xl border bg-card p-4">
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Icon size={16} className="shrink-0" />
+        {label}
+      </div>
       <p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p>
-      <p className="text-xs text-muted-foreground">{label}</p>
     </div>
   );
 }
@@ -336,7 +326,7 @@ function MonthCalendar({ today, marked }: { today: string; marked: Set<string> }
   const label = format(first, 'LLLL yyyy', { locale: dateLocale });
 
   return (
-    <section className="rounded-2xl border bg-card/80 p-4 sm:p-5">
+    <section className="rounded-2xl border bg-card p-4 sm:p-5">
       <h2 className="text-lg font-semibold capitalize">{label}</h2>
       <div className="mt-3 grid grid-cols-7 gap-1 text-center text-[11px] uppercase text-muted-foreground">
         {Array.from({ length: 7 }, (_, index) => (

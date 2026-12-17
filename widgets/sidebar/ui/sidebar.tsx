@@ -2,23 +2,19 @@
 
 import { Link, usePathname } from '@/i18n/routing';
 import { useAccess } from '@/features/access';
-import { SignInButton, SignOutButton } from '@/features/auth';
-import { LocaleSwitcher } from '@/widgets/header/ui/locale-switcher';
-import { ForestProgress } from '@/widgets/sidebar/ui/forest-progress';
 import { cn } from '@/shared/lib/utils';
 import {
-  Apple,
+  Award,
   BookOpen,
   Briefcase,
-  Footprints,
+  ListChecks,
   Home,
-  Leaf,
+  Repeat2,
   Mountain,
   PanelLeftClose,
   Timer,
   Shield,
-  Sprout,
-  User,
+  Target,
   Wallet,
   X,
 } from 'lucide-react';
@@ -36,14 +32,14 @@ const primaryItems: {
   feature: FeatureKey;
 }[] = [
   { id: 'dashboard', labelKey: 'dashboard', icon: Home, href: '/', feature: 'dashboard' },
-  { id: 'goals', labelKey: 'goals', icon: Sprout, href: '/goals', feature: 'goals' },
+  { id: 'goals', labelKey: 'goals', icon: Target, href: '/goals', feature: 'goals' },
   { id: 'projects', labelKey: 'projects', icon: Briefcase, href: '/projects', feature: 'projects' },
-  { id: 'tasks', labelKey: 'tasks', icon: Footprints, href: '/tasks', feature: 'tasks' },
+  { id: 'tasks', labelKey: 'tasks', icon: ListChecks, href: '/tasks', feature: 'tasks' },
   { id: 'timeTracker', labelKey: 'timeTracker', icon: Timer, href: '/time-tracker', feature: 'time_tracker' },
-  { id: 'habits', labelKey: 'habits', icon: Leaf, href: '/habits', feature: 'habits' },
+  { id: 'habits', labelKey: 'habits', icon: Repeat2, href: '/habits', feature: 'habits' },
   { id: 'ascent', labelKey: 'ascent', icon: Mountain, href: '/ascent', feature: 'ascent' },
   { id: 'journal', labelKey: 'journal', icon: BookOpen, href: '/journal', feature: 'journal' },
-  { id: 'rewards', labelKey: 'rewards', icon: Apple, href: '/rewards', feature: 'gamification' },
+  { id: 'rewards', labelKey: 'rewards', icon: Award, href: '/rewards', feature: 'gamification' },
 ];
 
 const secondaryItems: {
@@ -68,9 +64,9 @@ function isNavActive(pathname: string, href: string) {
 
 function navItemClass(isActive: boolean) {
   return cn(
-    'relative z-10 flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm transition-colors sm:px-3.5',
+    'relative z-10 flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
     isActive
-      ? 'bg-primary text-primary-foreground shadow-sm'
+      ? 'bg-sidebar-accent text-foreground'
       : 'text-muted-foreground hover:bg-accent hover:text-foreground'
   );
 }
@@ -84,9 +80,7 @@ export function Sidebar({
   const pathname = usePathname();
   const t = useTranslations('sidebar');
   const tHeader = useTranslations('header');
-  const { profile, getAccessibleFeatures, canAccessFeature } = useAccess();
-  const isGuest = profile.role === 'GUEST';
-
+  const { getAccessibleFeatures, canAccessFeature } = useAccess();
   const visiblePrimary = useMemo(
     () =>
       primaryItems.filter(
@@ -107,7 +101,6 @@ export function Sidebar({
       ),
     [getAccessibleFeatures]
   );
-  const showProfile = profile.role !== 'GUEST' && canAccessFeature('profile');
   const showAdmin = canAccessFeature('admin_panel');
 
   return (
@@ -117,30 +110,20 @@ export function Sidebar({
           'fixed inset-y-0 left-0 z-40 flex w-[min(100vw-1.5rem,18rem)] flex-col overflow-hidden',
           'border-r border-sidebar-border bg-sidebar text-sidebar-foreground',
           'transform transition-transform duration-200 ease-in-out',
-          'sm:w-72',
+          'sm:w-60',
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full',
           desktopCollapsed ? 'lg:-translate-x-full' : 'lg:translate-x-0'
         )}
       >
-        <img
-          src="/forest/sidebar-dark.jpg"
-          alt=""
-          className="pointer-events-none absolute inset-0 hidden h-full w-full object-cover object-center dark:block"
-          aria-hidden
-        />
-        <div
-          className="pointer-events-none absolute inset-0 hidden bg-gradient-to-b from-sidebar/80 via-sidebar/62 to-sidebar/88 dark:block"
-          aria-hidden
-        />
         <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
-          <div className="relative shrink-0 border-b border-sidebar-border p-4 sm:p-6">
+          <div className="relative shrink-0 border-b border-sidebar-border flex h-14 items-center px-5">
             <button
               type="button"
               onClick={onMobileMenuClose}
               className="absolute right-3 top-3 rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground lg:hidden"
               aria-label={tHeader('closeMenu')}
             >
-              <X size={20} />
+              <X size={18} />
             </button>
 
             <button
@@ -150,24 +133,19 @@ export function Sidebar({
               aria-label={t('collapseSidebar')}
               title={t('collapseSidebar')}
             >
-              <PanelLeftClose size={20} />
+              <PanelLeftClose size={18} />
             </button>
 
             <div className="flex items-center gap-3 pr-10 lg:pr-12">
-              <AppLogo size={40} />
+              <AppLogo size={28} />
               <div className="min-w-0">
                 <h2 className="truncate text-lg font-semibold leading-tight tracking-tight">{t('brand')}</h2>
-                <p className="mt-0.5 text-xs text-muted-foreground">{t('tagline')}</p>
               </div>
             </div>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-4 sm:py-5">
-            <nav className="relative space-y-1">
-              <div
-                className="pointer-events-none absolute bottom-3 left-[1.35rem] top-3 w-px bg-gradient-to-b from-transparent via-primary/30 to-transparent"
-                aria-hidden
-              />
+          <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-4">
+            <nav className="space-y-0.5">
               {visiblePrimary.map((item) => {
                 const Icon = item.icon;
                 const isActive = isNavActive(pathname, item.href);
@@ -178,14 +156,14 @@ export function Sidebar({
                     onClick={onMobileMenuClose}
                     className={navItemClass(isActive)}
                   >
-                    <Icon size={20} className="shrink-0" />
+                    <Icon size={18} className="shrink-0" />
                     <span className="truncate">{t(item.labelKey)}</span>
                   </Link>
                 );
               })}
             </nav>
 
-            {visibleSecondary.length > 0 || showProfile || showAdmin ? (
+            {visibleSecondary.length > 0 || showAdmin ? (
               <div className="mt-4 border-t border-sidebar-border pt-4">
                 <nav className="space-y-1">
                   {visibleSecondary.map((item) => {
@@ -198,22 +176,11 @@ export function Sidebar({
                         onClick={onMobileMenuClose}
                         className={navItemClass(isActive)}
                       >
-                        <Icon size={20} className="shrink-0" />
+                        <Icon size={18} className="shrink-0" />
                         <span className="truncate">{t(item.labelKey)}</span>
                       </Link>
                     );
                   })}
-
-                  {showProfile && (
-                    <Link
-                      href="/profile"
-                      onClick={onMobileMenuClose}
-                      className={navItemClass(pathname === '/profile')}
-                    >
-                      <User size={20} className="shrink-0" />
-                      <span>{t('profile')}</span>
-                    </Link>
-                  )}
 
                   {showAdmin && (
                     <Link
@@ -221,7 +188,7 @@ export function Sidebar({
                       onClick={onMobileMenuClose}
                       className={navItemClass(pathname === '/admin')}
                     >
-                      <Shield size={20} className="shrink-0" />
+                      <Shield size={18} className="shrink-0" />
                       <span>{tHeader('adminPanel')}</span>
                     </Link>
                   )}
@@ -230,25 +197,7 @@ export function Sidebar({
             ) : null}
           </div>
 
-          <div className="shrink-0 space-y-3 border-t border-sidebar-border bg-sidebar p-4 sm:space-y-4 sm:p-5 dark:bg-sidebar/55">
-            <ForestProgress />
-
-            <div className="lg:hidden">
-              <p className="mb-2 text-xs font-medium text-muted-foreground">{t('language')}</p>
-              <LocaleSwitcher showIcon={false} triggerClassName="w-full" />
-            </div>
-
-            {isGuest ? (
-              <>
-                <SignInButton />
-                <p className="text-center text-xs leading-relaxed text-muted-foreground">
-                  {t('guestStorageHint')}
-                </p>
-              </>
-            ) : (
-              <SignOutButton className="rounded-lg border border-border bg-background/40 text-center hover:bg-accent" />
-            )}
-
+          <div className="border-t border-sidebar-border p-2.5">
             <ThemeToggle />
           </div>
         </div>

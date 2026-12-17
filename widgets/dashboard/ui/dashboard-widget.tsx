@@ -2,7 +2,7 @@
 
 import { useStore } from '@/shared/store/store-config';
 import { useEffect } from 'react';
-import { ForestDashboard } from './forest-dashboard';
+import { Overview } from './overview';
 
 export function DashboardWidget() {
   const markOverdueTasks = useStore((state) => state.markOverdueTasks);
@@ -11,5 +11,5 @@ export function DashboardWidget() {
     markOverdueTasks();
   }, [markOverdueTasks]);
 
-  return <ForestDashboard />;
+  return <Overview />;
 }

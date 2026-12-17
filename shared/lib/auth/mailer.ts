@@ -8,7 +8,7 @@ interface SendEmailInput {
 }
 
 function getFromAddress(): string {
-  return process.env.EMAIL_FROM || process.env.SMTP_USER || 'Lesok <noreply@localhost>';
+  return process.env.EMAIL_FROM || process.env.SMTP_USER || 'Forma <noreply@localhost>';
 }
 
 async function sendWithResend(input: SendEmailInput): Promise<void> {

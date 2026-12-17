@@ -204,7 +204,7 @@ export function PlanningAnalyticsPage({ authenticated }: { authenticated: boolea
   const hasHistory = (view?.coverage.historyDayCount ?? 0) > 0;
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6">
+    <div className="w-full max-w-6xl space-y-6">
       <TasksSectionTabs />
       <div className="space-y-1">
         <h1 className="text-3xl font-bold tracking-tight">{t('analytics.title')}</h1>

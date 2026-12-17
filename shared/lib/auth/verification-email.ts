@@ -16,24 +16,24 @@ export function getVerificationEmailCopy(
 
   if (locale === 'en') {
     return {
-      subject: 'Confirm your Lesok registration',
+      subject: 'Confirm your Forma registration',
       preview: 'Click the link to finish creating your account.',
       greeting: displayName ? `Hi ${displayName},` : 'Hi,',
       body: 'To finish registration, confirm your email address:',
       button: 'Confirm email',
       expiry: 'This link is valid for 24 hours.',
-      ignore: 'If you did not create a Lesok account, you can ignore this email.',
+      ignore: 'If you did not create a Forma account, you can ignore this email.',
     };
   }
 
   return {
-    subject: 'Подтвердите регистрацию в Lesok',
+    subject: 'Подтвердите регистрацию в Forma',
     preview: 'Нажмите на ссылку, чтобы завершить создание аккаунта.',
     greeting: displayName ? `Здравствуйте, ${displayName}!` : 'Здравствуйте!',
     body: 'Чтобы завершить регистрацию, подтвердите адрес электронной почты:',
     button: 'Подтвердить email',
     expiry: 'Ссылка действует 24 часа.',
-    ignore: 'Если вы не регистрировались в Lesok, просто проигнорируйте это письмо.',
+    ignore: 'Если вы не регистрировались в Forma, просто проигнорируйте это письмо.',
   };
 }
 

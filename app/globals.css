@@ -6,8 +6,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, Consolas, monospace;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -40,79 +40,80 @@
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: 10px;
+  --radius-2xl: 12px;
 }
 
 :root {
-  --radius: 0.85rem;
-  --background: oklch(0.972 0.012 105);
-  --foreground: oklch(0.28 0.04 155);
-  --card: oklch(0.995 0.006 100);
-  --card-foreground: oklch(0.28 0.04 155);
-  --popover: oklch(0.995 0.006 100);
-  --popover-foreground: oklch(0.28 0.04 155);
-  --primary: oklch(0.46 0.11 145);
-  --primary-foreground: oklch(0.985 0.01 110);
-  --secondary: oklch(0.93 0.025 140);
-  --secondary-foreground: oklch(0.32 0.05 150);
-  --muted: oklch(0.955 0.014 115);
-  --muted-foreground: oklch(0.46 0.03 155);
-  --accent: oklch(0.94 0.03 140);
-  --accent-foreground: oklch(0.3 0.05 150);
+  --radius: 0.5rem;
+  --background: #ffffff;
+  --foreground: #242522;
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: #345bd4;
+  --primary-foreground: #ffffff;
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --muted: #f6f6f5;
+  --muted-foreground: #686966;
+  --accent: #f0f0ee;
+  --accent-foreground: var(--foreground);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.88 0.02 130);
-  --input: oklch(0.9 0.015 125);
-  --ring: oklch(0.52 0.1 145);
+  --border: #e6e6e3;
+  --input: #d9d9d6;
+  --ring: var(--primary);
   --chart-1: oklch(0.55 0.12 145);
   --chart-2: oklch(0.62 0.1 165);
   --chart-3: oklch(0.7 0.12 85);
   --chart-4: oklch(0.72 0.14 70);
   --chart-5: oklch(0.48 0.08 200);
-  --sidebar: oklch(0.965 0.016 120);
-  --sidebar-foreground: oklch(0.28 0.04 155);
-  --sidebar-primary: oklch(0.46 0.11 145);
-  --sidebar-primary-foreground: oklch(0.985 0.01 110);
-  --sidebar-accent: oklch(0.93 0.028 140);
-  --sidebar-accent-foreground: oklch(0.3 0.05 150);
-  --sidebar-border: oklch(0.88 0.02 130);
-  --sidebar-ring: oklch(0.52 0.1 145);
+  --sidebar: #f8f8f7;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: #e9e9e7;
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--primary);
   --voice-accent: oklch(0.68 0.13 75);
   --voice-accent-soft: oklch(0.68 0.13 75 / 0.16);
   --voice-accent-border: oklch(0.68 0.13 75 / 0.35);
 }
 
 .dark {
-  --background: oklch(0.2 0.03 230);
-  --foreground: oklch(0.95 0.012 110);
-  --card: oklch(0.26 0.03 210);
-  --card-foreground: oklch(0.95 0.012 110);
-  --popover: oklch(0.26 0.03 210);
-  --popover-foreground: oklch(0.95 0.012 110);
-  --primary: oklch(0.74 0.16 145);
-  --primary-foreground: oklch(0.22 0.04 155);
-  --secondary: oklch(0.3 0.03 190);
-  --secondary-foreground: oklch(0.95 0.012 110);
-  --muted: oklch(0.28 0.025 210);
-  --muted-foreground: oklch(0.76 0.02 140);
-  --accent: oklch(0.32 0.035 175);
-  --accent-foreground: oklch(0.95 0.012 110);
+  --background: #191919;
+  --foreground: #ededeb;
+  --card: #202020;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: #92afff;
+  --primary-foreground: #101932;
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --muted: #262626;
+  --muted-foreground: #adadab;
+  --accent: #303030;
+  --accent-foreground: var(--foreground);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(0.72 0.03 160 / 18%);
-  --input: oklch(0.8 0.02 160 / 16%);
-  --ring: oklch(0.7 0.12 145);
+  --border: #353535;
+  --input: #424242;
+  --ring: var(--primary);
   --chart-1: oklch(0.74 0.16 145);
   --chart-2: oklch(0.72 0.12 165);
   --chart-3: oklch(0.78 0.12 85);
   --chart-4: oklch(0.76 0.13 70);
   --chart-5: oklch(0.68 0.08 230);
-  --sidebar: oklch(0.17 0.03 175);
-  --sidebar-foreground: oklch(0.95 0.012 110);
-  --sidebar-primary: oklch(0.74 0.16 145);
-  --sidebar-primary-foreground: oklch(0.2 0.04 155);
-  --sidebar-accent: oklch(0.28 0.03 175);
-  --sidebar-accent-foreground: oklch(0.95 0.012 110);
-  --sidebar-border: oklch(0.75 0.03 155 / 16%);
-  --sidebar-ring: oklch(0.7 0.12 145);
+  --sidebar: #202020;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: #343434;
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--primary);
   --voice-accent: oklch(0.8 0.12 80);
   --voice-accent-soft: oklch(0.8 0.12 80 / 0.16);
   --voice-accent-border: oklch(0.8 0.12 80 / 0.34);
@@ -132,42 +133,23 @@
   body {
     @apply text-foreground;
     background-color: var(--background);
-    background-image:
-      radial-gradient(900px 420px at 0% 0%, oklch(0.9 0.05 130 / 0.5), transparent 70%),
-      radial-gradient(700px 380px at 100% 0%, oklch(0.94 0.04 85 / 0.45), transparent 65%);
-    transition: background-color 400ms ease, color 400ms ease;
-  }
-  .dark body {
-    background-image:
-      radial-gradient(820px 440px at 100% -10%, oklch(0.34 0.05 230 / 0.45), transparent 62%),
-      radial-gradient(640px 380px at 0% 100%, oklch(0.3 0.05 155 / 0.35), transparent 58%);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    body {
-      transition: none;
-    }
+    line-height: 1.5;
   }
 }
 
-@keyframes lesok-firefly {
-  0%,
-  100% {
-    opacity: 0.2;
-  }
-  50% {
-    opacity: 0.9;
-  }
+#app-main h1 {
+  font-size: clamp(1.5rem, 2vw, 1.875rem);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
-.lesok-firefly {
-  animation: lesok-firefly 7s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .lesok-firefly {
-    animation: none;
-    opacity: 0.45;
-  }
+#app-main h1 + p {
+  margin-top: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.9375rem;
+  line-height: 1.6;
 }
 
 @layer components {

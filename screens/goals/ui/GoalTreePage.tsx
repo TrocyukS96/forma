@@ -4,7 +4,7 @@ import type { Goal } from '@/entities/goal/model/types';
 import type { Task } from '@/entities/task/model/types';
 import { TaskCard } from '@/entities/task/ui/TaskCard';
 import { Link } from '@/i18n/routing';
-import { getTreeStage, TREE_STAGES, treeVariant, type TreeStage } from '@/shared/lib/forest/tree-stage';
+import { getTreeStage, TREE_STAGES } from '@/shared/lib/forest/tree-stage';
 import { getDateLocale } from '@/shared/lib/date-locale';
 import { useStoreHydrated } from '@/shared/hooks/use-store-hydrated';
 import { useStore } from '@/shared/store/store-config';
@@ -14,7 +14,6 @@ import { format } from 'date-fns';
 import { ArrowLeft, Plus } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
-import { TreeIllustration } from '@/widgets/dashboard/ui/tree-illustration';
 
 type StepFilter = 'all' | 'active' | 'done';
 type TreeTab = 'steps' | 'notes' | 'stats' | 'files';
@@ -72,7 +71,7 @@ export function GoalTreePage({ goalId }: { goalId: string }) {
 
   if (!goal) {
     return (
-      <div className="mx-auto max-w-lg space-y-3 py-16 text-center">
+      <div className="max-w-lg space-y-3">
         <h1 className="text-2xl font-semibold">{t('notFound')}</h1>
         <p className="text-sm text-muted-foreground">{t('notFoundHint')}</p>
         <Button asChild>
@@ -127,15 +126,13 @@ export function GoalTreePage({ goalId }: { goalId: string }) {
               <div className="rounded-xl border bg-background/60 p-3">
                 <p className="text-xs text-muted-foreground">{t('stageLabel')}</p>
                 <p className="mt-1 font-medium">{t(`stages.${stage}`)}</p>
-                <div className="mt-3 flex gap-1 overflow-x-auto">
-                  {TREE_STAGES.map((item) => (
-                    <StageMark key={item} stage={item} active={item === stage} label={t(`stages.${item}`)} />
+                <div className="mt-3 flex gap-1">
+                  {TREE_STAGES.map((item, index) => (
+                    <span key={item} title={t(`stages.${item}`)}
+                      className={cn('h-1.5 flex-1 rounded-full', index <= TREE_STAGES.indexOf(stage) ? 'bg-primary' : 'bg-muted')} />
                   ))}
                 </div>
               </div>
-            </div>
-            <div className="h-56 bg-gradient-to-b from-primary/5 to-transparent sm:h-72">
-              <TreeIllustration stage={stage} variant={treeVariant(goal.id)} className="mx-auto max-w-md" />
             </div>
           </section>
 
@@ -267,20 +264,6 @@ export function GoalTreePage({ goalId }: { goalId: string }) {
           </section>
         </aside>
       </div>
-    </div>
-  );
-}
-
-function StageMark({ stage, active, label }: { stage: TreeStage; active: boolean; label: string }) {
-  return (
-    <div
-      title={label}
-      className={cn(
-        'h-12 w-12 shrink-0 rounded-lg border p-0.5',
-        active ? 'border-primary bg-primary/10' : 'border-transparent opacity-50'
-      )}
-    >
-      <TreeIllustration stage={stage} />
     </div>
   );
 }

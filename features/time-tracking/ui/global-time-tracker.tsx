@@ -45,7 +45,7 @@ export function GlobalTimeTracker() {
         <PopoverTrigger asChild>
           <button
             type="button"
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-background/80 px-2.5 text-sm text-foreground shadow-sm"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-sm text-foreground"
             aria-label={t('timer')}
           >
             <Timer className="size-4" />
@@ -66,7 +66,7 @@ export function GlobalTimeTracker() {
         <PopoverTrigger asChild>
           <button
             type="button"
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-background/80 px-2.5 text-sm text-foreground shadow-sm"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-sm text-foreground"
             aria-label={t('timer')}
           >
             <Timer className="size-4" />
@@ -84,7 +84,7 @@ export function GlobalTimeTracker() {
   }
 
   return (
-    <div className="flex h-9 min-w-0 max-w-full items-center gap-1 rounded-full border border-border bg-background/80 px-1.5 shadow-sm sm:gap-1.5 sm:px-2">
+    <div className="flex h-9 min-w-0 max-w-full items-center gap-1 rounded-md border border-border bg-background px-1.5 sm:gap-1.5 sm:px-2">
       <Popover>
         <PopoverTrigger asChild>
           <button type="button" className="flex min-w-0 items-center gap-1.5 text-left" aria-label={entry.title}>

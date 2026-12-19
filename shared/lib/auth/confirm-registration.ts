@@ -31,32 +31,47 @@ export async function confirmRegistration(token: string) {
 
     const existing = await tx.user.findUnique({
       where: { email: pending.email },
-      select: { id: true },
+      select: { id: true, name: true, passwordHash: true, role: true },
     });
 
-    if (existing) {
+    if (existing?.passwordHash) {
       await tx.pendingRegistration.delete({ where: { id: pending.id } });
       throw new ConfirmRegistrationError('EMAIL_TAKEN');
     }
 
     const role: PrismaUserRole = getSuperAdminEmails().includes(pending.email)
       ? 'SUPER_ADMIN'
-      : 'USER';
+      : (existing?.role ?? 'USER');
 
-    const user = await tx.user.create({
-      data: {
-        email: pending.email,
-        name: pending.name,
-        passwordHash: pending.passwordHash,
-        emailVerified: new Date(),
-        role,
-      },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-      },
-    });
+    const user = existing
+      ? await tx.user.update({
+          where: { id: existing.id },
+          data: {
+            name: existing.name || pending.name,
+            passwordHash: pending.passwordHash,
+            emailVerified: new Date(),
+            role,
+          },
+          select: {
+            id: true,
+            email: true,
+            name: true,
+          },
+        })
+      : await tx.user.create({
+          data: {
+            email: pending.email,
+            name: pending.name,
+            passwordHash: pending.passwordHash,
+            emailVerified: new Date(),
+            role,
+          },
+          select: {
+            id: true,
+            email: true,
+            name: true,
+          },
+        });
 
     await tx.pendingRegistration.delete({ where: { id: pending.id } });
 

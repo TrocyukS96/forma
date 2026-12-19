@@ -13,6 +13,7 @@ import {
   renderVerificationEmailHtml,
   renderVerificationEmailText,
 } from './verification-email';
+import { confirmRegistration } from './confirm-registration';
 import { createVerificationToken, hashVerificationToken, VERIFICATION_TOKEN_TTL_MS } from './verification-token';
 import { buildEmailVerificationUrl } from './verification-url';
 
@@ -54,10 +55,10 @@ export async function registerUser(input: RegisterUserInput) {
 
   const existing = await prisma.user.findUnique({
     where: { email },
-    select: { id: true },
+    select: { id: true, passwordHash: true },
   });
 
-  if (existing) {
+  if (existing?.passwordHash) {
     throw new RegisterError('EMAIL_TAKEN');
   }
 
@@ -104,12 +105,13 @@ export async function registerUser(input: RegisterUserInput) {
     });
   } catch (error) {
     if (error instanceof Error && error.message === 'EMAIL_NOT_CONFIGURED') {
-      throw new RegisterError('EMAIL_NOT_CONFIGURED');
+      await confirmRegistration(token);
+      return { email, verified: true };
     }
 
     console.error('[auth] failed to send verification email', error);
     throw new RegisterError('EMAIL_SEND_FAILED');
   }
 
-  return { email };
+  return { email, verified: false };
 }

@@ -158,6 +158,12 @@ export function AuthModal({ open, onOpenChange }: AuthModalProps) {
           return;
         }
 
+        const payload = (await response.json().catch(() => null)) as { verified?: boolean } | null;
+        if (payload?.verified) {
+          await signInWithCredentials();
+          return;
+        }
+
         setCheckEmail(true);
         return;
       }

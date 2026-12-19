@@ -5,6 +5,7 @@ import type { AccountPurpose, FinanceAccount, FinanceCurrency } from '@/entities
 import { financeErrorText } from '@/features/finance/lib/finance-error-text';
 import { toLocalIsoDate } from '@/features/finance/lib/transaction-form-initial-values';
 import { ACCOUNT_ICONS } from '@/features/finance/ui/capital/account-icons';
+import { createFinanceId } from '@/shared/lib/finance/capital-ledger';
 import { cn } from '@/shared/lib/utils';
 import { useStore } from '@/shared/store/store-config';
 import { Button } from '@/shared/ui/button';
@@ -26,17 +27,29 @@ interface AccountFormProps {
   onSuccess?: () => void;
 }
 
+function roundMoney(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round(value * 100) / 100;
+}
+
 export function AccountForm({ account = null, onSuccess }: AccountFormProps) {
   const t = useTranslations('finance');
   const isEditing = Boolean(account);
-  const { addFinanceAccount, updateFinanceAccount, financeTransactions, accountFormPurpose } = useStore();
-  const hasTransactions =
-    account != null && financeTransactions.some((tx) => tx.accountId === account.id);
+  const {
+    addFinanceAccount,
+    updateFinanceAccount,
+    addFinanceTransaction,
+    addCapitalMovement,
+    accountFormPurpose,
+  } = useStore();
 
   const [name, setName] = useState(account?.name ?? '');
   const [currency, setCurrency] = useState<FinanceCurrency>(account?.currency ?? 'BYN');
   const [initialBalance, setInitialBalance] = useState(
     account != null ? String(account.initialBalance) : ''
+  );
+  const [currentBalance, setCurrentBalance] = useState(
+    account != null ? String(account.balance) : ''
   );
   const [purpose, setPurpose] = useState<AccountPurpose>(account?.purpose ?? accountFormPurpose);
   const [icon, setIcon] = useState(account?.icon ?? 'wallet');
@@ -49,7 +62,12 @@ export function AccountForm({ account = null, onSuccess }: AccountFormProps) {
     const payload = {
       name,
       currency,
-      initialBalance: hasTransactions && account ? account.initialBalance : initialBalance ? parseFloat(initialBalance) : 0,
+      initialBalance:
+        isEditing && account
+          ? account.initialBalance
+          : initialBalance
+            ? parseFloat(initialBalance)
+            : 0,
       purpose,
       icon,
       purposeDate: toLocalIsoDate(),
@@ -58,6 +76,38 @@ export function AccountForm({ account = null, onSuccess }: AccountFormProps) {
     try {
       if (isEditing && account) {
         await updateFinanceAccount(account.id, payload);
+
+        const desired = roundMoney(parseFloat(currentBalance) || 0);
+        const actual = roundMoney(account.balance);
+        const diff = roundMoney(desired - actual);
+
+        if (Math.abs(diff) >= 0.01) {
+          const date = toLocalIsoDate();
+          const amount = Math.abs(diff);
+          const comment = t('balanceAdjustmentComment');
+
+          if (purpose === 'CAPITAL') {
+            await addCapitalMovement({
+              accountId: account.id,
+              kind: 'adjustment',
+              amount,
+              direction: diff > 0 ? 'in' : 'out',
+              date,
+              comment,
+              idempotencyKey: createFinanceId(),
+            });
+          } else {
+            await addFinanceTransaction({
+              accountId: account.id,
+              type: diff > 0 ? 'income' : 'expense',
+              amount,
+              category: diff > 0 ? 'other_income' : 'other_expense',
+              description: comment,
+              date,
+            });
+          }
+        }
+
         toast.success(t('accountUpdated'));
       } else {
         await addFinanceAccount(payload);
@@ -91,7 +141,7 @@ export function AccountForm({ account = null, onSuccess }: AccountFormProps) {
         <Select
           value={currency}
           onValueChange={(v) => setCurrency(v as FinanceCurrency)}
-          disabled={isEditing && hasTransactions}
+          disabled={isEditing}
         >
           <SelectTrigger>
             <SelectValue />
@@ -104,27 +154,38 @@ export function AccountForm({ account = null, onSuccess }: AccountFormProps) {
             ))}
           </SelectContent>
         </Select>
-        {isEditing && hasTransactions && (
+        {isEditing && (
           <p className="text-xs text-muted-foreground">{t('currencyLockedHint')}</p>
         )}
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="initial-balance">{t('initialBalance')}</Label>
-        <Input
-          id="initial-balance"
-          type="number"
-          min="0"
-          step="0.01"
-          value={initialBalance}
-          onChange={(e) => setInitialBalance(e.target.value)}
-          placeholder="0"
-          disabled={isEditing && hasTransactions}
-        />
-        {isEditing && hasTransactions && (
-          <p className="text-xs text-muted-foreground">{t('capital.initialBalanceLocked')}</p>
-        )}
-      </div>
+      {isEditing ? (
+        <div className="space-y-2">
+          <Label htmlFor="current-balance">{t('currentBalance')}</Label>
+          <Input
+            id="current-balance"
+            type="number"
+            step="0.01"
+            value={currentBalance}
+            onChange={(e) => setCurrentBalance(e.target.value)}
+            placeholder="0"
+          />
+          <p className="text-xs text-muted-foreground">{t('currentBalanceHint')}</p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <Label htmlFor="initial-balance">{t('initialBalance')}</Label>
+          <Input
+            id="initial-balance"
+            type="number"
+            min="0"
+            step="0.01"
+            value={initialBalance}
+            onChange={(e) => setInitialBalance(e.target.value)}
+            placeholder="0"
+          />
+        </div>
+      )}
 
       <div className="space-y-2">
         <Label>{t('capital.icon')}</Label>

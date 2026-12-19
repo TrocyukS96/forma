@@ -1610,7 +1610,10 @@
         "adjustment": "Adjustment",
         "composition": "Composition change"
       }
-    }
+    },
+    "currentBalance": "Current balance",
+    "currentBalanceHint": "Changing the balance creates an adjustment entry. History is not rewritten.",
+    "balanceAdjustmentComment": "Balance adjustment"
   },
   "tables": {
     "title": "Tables",

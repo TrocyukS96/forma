@@ -14,7 +14,7 @@ import { Input } from '@/shared/ui/input';
 import { Textarea } from '@/shared/ui/textarea';
 import { format } from 'date-fns';
 import { folderErrorMessage } from '@/features/project/lib/folder-error';
-import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Pencil, Plus, Trash2, Paperclip, Download } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
@@ -22,6 +22,16 @@ import { toast } from 'react-toastify';
 type StepFilter = 'all' | 'active' | 'done';
 
 const EMPTY_NOTES: never[] = [];
+
+function isFileNote(content: string) {
+  return content.startsWith('[[FILE:');
+}
+
+function parseFileNote(content: string) {
+  const match = content.match(/^\[\[FILE:([^:]+):([^]]+)\]\](.*)$/s);
+  if (!match) return null;
+  return { name: match[1], type: match[2], dataUrl: match[3] };
+}
 
 export function ProjectDetailPage({ projectId }: { projectId: string }) {
   const t = useTranslations('projects');
@@ -48,6 +58,8 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
   const [commentDraft, setCommentDraft] = useState('');
   const [filter, setFilter] = useState<StepFilter>('all');
   const [leaving, setLeaving] = useState(false);
+  const [isEditingAbout, setIsEditingAbout] = useState(false);
+  const [aboutDraft, setAboutDraft] = useState('');
 
   const projectTasks = useMemo(() => {
     if (!project) return [];
@@ -83,6 +95,33 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
   const completed = projectTasks.filter((step) => step.completed).length;
   const formatDate = (value?: string) =>
     value ? format(new Date(value), 'd MMM yyyy', { locale: dateLocale }) : t('notSet');
+
+  const startEditingAbout = () => {
+    setAboutDraft(project.description);
+    setIsEditingAbout(true);
+  };
+
+  const saveAbout = () => {
+    void updateProject(project.id, { description: aboutDraft }).then(() => {
+      setIsEditingAbout(false);
+      toast.success(tCommon('saved') || 'Сохранено');
+    }).catch((error) => toast.error(folderErrorMessage(error, t)));
+  };
+
+  const handleFileUpload = (file: File) => {
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Файл слишком большой (макс. 5 МБ)');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result as string;
+      const content = `[[FILE:${file.name}:${file.type || 'application/octet-stream'}]]${dataUrl}`;
+      addProjectNote(projectId, content);
+      toast.success('Файл прикреплён');
+    };
+    reader.readAsDataURL(file);
+  };
 
   return (
     <div className="space-y-6">
@@ -163,10 +202,37 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
         </div>
 
         <section className="space-y-2">
-          <h2 className="text-sm font-semibold">{t('about')}</h2>
-          <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
-            {project.description.trim() ? project.description : t('noDescription')}
-          </p>
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold">{t('about')}</h2>
+            {!isEditingAbout && (
+              <Button variant="ghost" size="sm" onClick={startEditingAbout}>
+                <Pencil className="mr-1 h-3.5 w-3.5" />
+                {tCommon('edit')}
+              </Button>
+            )}
+          </div>
+          {isEditingAbout ? (
+            <div className="space-y-2">
+              <Textarea
+                value={aboutDraft}
+                onChange={(e) => setAboutDraft(e.target.value)}
+                rows={5}
+                placeholder={t('noDescription')}
+              />
+              <div className="flex gap-2">
+                <Button size="sm" onClick={saveAbout}>
+                  {tCommon('save') || 'Сохранить'}
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setIsEditingAbout(false)}>
+                  {tCommon('cancel') || 'Отмена'}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
+              {project.description.trim() ? project.description : t('noDescription')}
+            </p>
+          )}
         </section>
 
         <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
@@ -246,7 +312,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
         </section>
 
         <section className="rounded-2xl border bg-card/80 p-4 sm:p-5">
-          <h2 className="font-semibold">{t('commentsTitle')}</h2>
+          <h2 className="font-semibold">{t('commentsTitle')} и файлы</h2>
           <form
             className="mt-4 space-y-2"
             onSubmit={(event) => {
@@ -263,32 +329,68 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
               placeholder={t('commentPlaceholder')}
               aria-label={t('commentPlaceholder')}
             />
-            <Button type="submit">{t('addComment')}</Button>
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit">{t('addComment')}</Button>
+              <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border px-3 py-1.5 text-sm hover:bg-muted">
+                <Paperclip className="h-4 w-4" />
+                Прикрепить файл
+                <input
+                  type="file"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleFileUpload(file);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            </div>
           </form>
           <ul className="mt-4 space-y-2">
             {projectNotes.length === 0 ? (
               <li className="text-sm text-muted-foreground">{t('noComments')}</li>
             ) : (
-              projectNotes.map((note) => (
-                <li key={note.id} className="rounded-xl border bg-background/60 p-3">
-                  <div className="mb-1 flex items-start justify-between gap-2">
-                    <time className="text-xs text-muted-foreground" dateTime={note.createdAt}>
-                      {format(new Date(note.createdAt), 'd MMM yyyy HH:mm', { locale: dateLocale })}
-                    </time>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-7 w-7 shrink-0"
-                      aria-label={tCommon('delete')}
-                      onClick={() => removeProjectNote(projectId, note.id)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                  <p className="whitespace-pre-wrap text-sm">{note.content}</p>
-                </li>
-              ))
+              projectNotes.map((note) => {
+                const fileInfo = isFileNote(note.content) ? parseFileNote(note.content) : null;
+                return (
+                  <li key={note.id} className="rounded-xl border bg-background/60 p-3">
+                    <div className="mb-1 flex items-start justify-between gap-2">
+                      <time className="text-xs text-muted-foreground" dateTime={note.createdAt}>
+                        {format(new Date(note.createdAt), 'd MMM yyyy HH:mm', { locale: dateLocale })}
+                      </time>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 shrink-0"
+                        aria-label={tCommon('delete')}
+                        onClick={() => removeProjectNote(projectId, note.id)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                    {fileInfo ? (
+                      <div className="flex items-center gap-2 text-sm">
+                        <Paperclip className="h-4 w-4 text-muted-foreground" />
+                        <a
+                          href={fileInfo.dataUrl}
+                          download={fileInfo.name}
+                          className="truncate text-primary hover:underline"
+                          title={fileInfo.name}
+                        >
+                          {fileInfo.name}
+                        </a>
+                        {fileInfo.type.startsWith('image/') && (
+                          <img src={fileInfo.dataUrl} alt={fileInfo.name} className="mt-1 max-h-32 rounded" />
+                        )}
+                        <Download className="h-3.5 w-3.5" />
+                      </div>
+                    ) : (
+                      <p className="whitespace-pre-wrap text-sm">{note.content}</p>
+                    )}
+                  </li>
+                );
+              })
             )}
           </ul>
         </section>

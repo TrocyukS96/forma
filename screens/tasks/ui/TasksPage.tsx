@@ -63,11 +63,11 @@ const TasksPage = () => {
   return (
     <div className="space-y-6">
       <TasksSectionTabs />
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold tracking-tight">{t('title')}</h1>
-        <div className="flex items-center gap-3">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{t('title')}</h1>
+        <div className="flex items-center gap-3 shrink-0">
           <TaskVoiceButton />
-          <Button onClick={() => openTaskForm()} size="lg">
+          <Button onClick={() => openTaskForm()} size="lg" className="w-full sm:w-auto">
             <Plus className="mr-2 h-5 w-5" />
             {t('newTask')}
           </Button>

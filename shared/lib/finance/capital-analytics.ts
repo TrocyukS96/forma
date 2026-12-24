@@ -396,7 +396,7 @@ export function seriesStart(range: CapitalRange, today: string, firstDate: strin
 }
 
 export function seriesUsesDaily(range: CapitalRange): boolean {
-  return range === 'month' || range === '3m';
+  return range === 'month' || range === '3m' || range === '6m' || range === 'year';
 }
 
 function buildSeries(

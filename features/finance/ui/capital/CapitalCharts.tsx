@@ -45,10 +45,11 @@ export function CapitalLineChart({
   const span = rawMax - rawMin;
   const flat = span === 0;
   const magnitude = Math.max(Math.abs(rawMax), Math.abs(rawMin), 1);
-  const headroomAbove = flat ? magnitude * 0.18 : span * 0.18;
-  const headroomBelow = flat ? magnitude * 0.42 : span * 0.18;
-  const min = rawMin - headroomBelow;
-  const max = rawMax + headroomAbove;
+  const relative = magnitude > 0 ? span / magnitude : 0;
+  // Keep small relative changes from stretching into a full-height slope.
+  const pad = flat || relative < 0.08 ? magnitude * 0.14 : Math.max(span * 0.18, magnitude * 0.04);
+  const min = rawMin - pad;
+  const max = rawMax + pad;
   const domain = max - min || 1;
   const plotWidth = PLOT_RIGHT - PLOT_LEFT;
   const plotHeight = PLOT_BOTTOM - PLOT_TOP;

@@ -102,6 +102,7 @@ export function CapitalTab({
   } | null>(null);
   const [celebration, setCelebration] = useState<string | null>(null);
   const celebrating = useRef(new Set<string>());
+  const [capitalSection, setCapitalSection] = useState<'goals' | 'dynamics' | 'accounts' | 'months' | 'history'>('goals');
 
   useEffect(() => {
     const completed = financeCapitalGoals.find((goal) => {
@@ -193,6 +194,20 @@ export function CapitalTab({
         </p>
       </div>
 
+      <SegmentedControl
+        value={capitalSection}
+        onChange={setCapitalSection}
+        options={[
+          { value: 'goals', label: t('capital.goalsTitle') },
+          { value: 'dynamics', label: t('capital.chartTitle') },
+          { value: 'accounts', label: t('capital.accountsTitle') },
+          { value: 'months', label: t('capital.tableTitle') },
+          { value: 'history', label: t('capital.historyTitle') },
+        ]}
+        className="w-full sm:w-auto"
+      />
+
+      {capitalSection === 'goals' && (
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-medium">{t('capital.goalsTitle')}</h2>
@@ -258,7 +273,9 @@ export function CapitalTab({
           </div>
         )}
       </section>
+      )}
 
+      {capitalSection === 'dynamics' && (
       <section className="space-y-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg font-medium">{t('capital.chartTitle')}</h2>
@@ -285,7 +302,9 @@ export function CapitalTab({
           </CardContent>
         </Card>
       </section>
+      )}
 
+      {capitalSection === 'accounts' && (
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-medium">{t('capital.accountsTitle')}</h2>
@@ -347,7 +366,9 @@ export function CapitalTab({
           </div>
         )}
       </section>
+      )}
 
+      {capitalSection === 'months' && (
       <section className="space-y-3">
         <h2 className="text-lg font-medium">{t('capital.tableTitle')}</h2>
         <div className="overflow-x-auto rounded-xl border">
@@ -394,7 +415,9 @@ export function CapitalTab({
           </table>
         </div>
       </section>
+      )}
 
+      {capitalSection === 'history' && (
       <section className="space-y-3">
         <h2 className="text-lg font-medium">{t('capital.historyTitle')}</h2>
         <div className="grid gap-2 md:grid-cols-4">
@@ -481,6 +504,7 @@ export function CapitalTab({
           </table>
         </div>
       </section>
+      )}
 
       {movement && (
         <CapitalMovementDialog

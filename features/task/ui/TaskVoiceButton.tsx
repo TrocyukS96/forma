@@ -12,7 +12,12 @@ import { useVoiceInput } from '@/features/voice/hooks/use-voice-input';
 import { useVoiceErrorMessage } from '@/features/voice/hooks/use-voice-error-message';
 import { toast } from 'react-toastify';
 
-export function TaskVoiceButton() {
+interface TaskVoiceButtonProps {
+  size?: 'default' | 'sm' | 'lg' | 'icon';
+  className?: string;
+}
+
+export function TaskVoiceButton({ size = 'lg', className }: TaskVoiceButtonProps) {
   const { profile } = useAccess();
   const { openTaskFormFromVoice, goals } = useStore();
   const resolveErrorMessage = useVoiceErrorMessage();
@@ -40,7 +45,7 @@ export function TaskVoiceButton() {
 
   return (
     <>
-      <VoiceButton onClick={voice.open} disabled={voice.isProcessing} />
+      <VoiceButton onClick={voice.open} disabled={voice.isProcessing} size={size} className={className} />
 
       <VoiceRecorder
         open={voice.isOpen}

@@ -261,8 +261,7 @@ export function FinancePage({ initialBooks = null, initialCategories = null, ini
           const rightCreated = right.createdAt ?? '';
           if (leftCreated !== rightCreated) return leftCreated < rightCreated ? 1 : -1;
           return left.id < right.id ? 1 : -1;
-        })
-        .slice(0, 10),
+        }),
     [visibleTransactions]
   );
 

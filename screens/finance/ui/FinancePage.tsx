@@ -2,7 +2,7 @@
 
 import type { StoredFinanceCategory } from '@/entities/finance/model/finance-category';
 import type { StoredFinanceTag } from '@/entities/finance/model/finance-tag';
-import type { FinanceBooks, FinanceTransaction, FinanceTransfer, TransactionType } from '@/entities/finance/model/types';
+import type { FinanceBooks, FinanceTransaction, FinanceTransfer } from '@/entities/finance/model/types';
 import { CURRENCY_SYMBOLS } from '@/entities/finance/model/categories';
 import { convertCurrency } from '@/entities/finance/lib/currency-converter';
 import { useFinanceSync } from '@/features/finance/hooks/use-finance-sync';
@@ -15,13 +15,10 @@ import { AccountSettingsModal } from '@/features/finance/ui/AccountSettingsModal
 import { useStoreHydrated } from '@/shared/hooks/use-store-hydrated';
 import { isRegularAccount } from '@/shared/lib/finance/capital-ledger';
 import { FinanceDirectoriesPanel } from '@/features/finance/ui/tags/FinanceDirectoriesPanel';
-import { FinanceTagBreakdown } from '@/features/finance/ui/tags/FinanceTagBreakdown';
-import { FinanceTagFilter } from '@/features/finance/ui/tags/FinanceTagFilter';
 import { TransactionTagList } from '@/features/finance/ui/tags/TransactionTagList';
 import { formatTransactionMoment } from '@/features/finance/lib/format-transaction-moment';
 import { useFinanceCategories } from '@/features/finance/lib/use-finance-categories';
 import { filterByCategoryKey } from '@/shared/lib/finance/finance-category-rules';
-import { filterTransactionsByTags, summarizeFinanceTags, type TagFilterMode } from '@/shared/lib/finance/finance-tag-rules';
 import { CapitalTab } from '@/features/finance/ui/capital/CapitalTab';
 import { TransferDialog } from '@/features/finance/ui/capital/TransferDialog';
 import {
@@ -104,9 +101,6 @@ export function FinancePage({ initialBooks = null, initialCategories = null, ini
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [tab, setTab] = useState<'overview' | 'capital' | 'directories'>('overview');
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
-  const [tagIds, setTagIds] = useState<string[]>([]);
-  const [tagMode, setTagMode] = useState<TagFilterMode>('any');
-  const [tagAnalyticsType, setTagAnalyticsType] = useState<TransactionType>('expense');
   const [transfer, setTransfer] = useState<FinanceTransfer | null | false>(false);
 
   const regularAccounts = useMemo(
@@ -142,10 +136,7 @@ export function FinancePage({ initialBooks = null, initialCategories = null, ini
     [periodTransactions, categoryFilter]
   );
 
-  const filteredPeriodTransactions = useMemo(
-    () => filterTransactionsByTags(categoryScopedTransactions, tagMode === 'untagged' || tagIds.length > 0 ? { tagIds, mode: tagMode } : null),
-    [categoryScopedTransactions, tagIds, tagMode]
-  );
+  const filteredPeriodTransactions = categoryScopedTransactions;
 
   const categoryFilterOptions = useMemo(() => {
     const keys = new Set<string>();
@@ -180,22 +171,6 @@ export function FinancePage({ initialBooks = null, initialCategories = null, ini
     regularAccounts,
     displayCurrency,
   ]);
-
-  const tagReport = useMemo(
-    () =>
-      summarizeFinanceTags({
-        transactions: categoryScopedTransactions,
-        accounts: financeAccounts,
-        tags: financeTags,
-        type: tagAnalyticsType,
-        currency: displayCurrency,
-        rates,
-      }),
-    [categoryScopedTransactions, financeAccounts, financeTags, tagAnalyticsType, displayCurrency, rates]
-  );
-
-  const formatReportAmount = (amount: number) =>
-    `${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${displaySymbol}`;
 
   const periodTotal = useMemo(
     () => breakdown.reduce((sum, item) => sum + item.amount, 0),
@@ -454,7 +429,6 @@ export function FinancePage({ initialBooks = null, initialCategories = null, ini
           onChange={(value) => {
             setFinanceViewType(value);
             setCategoryFilter(null);
-            setTagAnalyticsType(value);
           }}
         />
 
@@ -475,15 +449,6 @@ export function FinancePage({ initialBooks = null, initialCategories = null, ini
             ))}
           </SelectContent>
         </Select>
-        <FinanceTagFilter
-          tags={financeTags}
-          tagIds={tagIds}
-          mode={tagMode}
-          onChange={(next) => {
-            setTagIds(next.tagIds);
-            setTagMode(next.mode);
-          }}
-        />
         </div>
       </div>
 
@@ -546,13 +511,6 @@ export function FinancePage({ initialBooks = null, initialCategories = null, ini
             </p>
           )}
 
-          <FinanceTagBreakdown
-            type={tagAnalyticsType}
-            onTypeChange={setTagAnalyticsType}
-            report={tagReport}
-            formatAmount={formatReportAmount}
-          />
-
           {breakdown.length === 0 && !hiddenOnOtherAccounts && (
             <p className="py-6 text-center text-sm text-muted-foreground">{t('noDataForPeriod')}</p>
           )}
@@ -609,10 +567,6 @@ export function FinancePage({ initialBooks = null, initialCategories = null, ini
                     <TransactionTagList
                       tagIds={tx.tagIds}
                       tags={financeTags}
-                      onSelect={(tagId) => {
-                        setTagIds([tagId]);
-                        setTagMode('any');
-                      }}
                     />
                     <p className="text-xs text-muted-foreground tabular-nums">
                       {formatTransactionMoment(tx, dateLocale)}

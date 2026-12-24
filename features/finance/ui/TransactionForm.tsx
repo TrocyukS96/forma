@@ -4,7 +4,6 @@ import type {
   FinanceTransaction,
   TransactionType,
 } from '@/entities/finance/model/types';
-import { FinanceCategoryFormModal } from '@/features/finance/ui/FinanceCategoryFormModal';
 import { FinanceTagFormModal } from '@/features/finance/ui/FinanceTagFormModal';
 import { FinanceTagSelect } from '@/features/finance/ui/tags/FinanceTagSelect';
 import { useFinanceCategories } from '@/features/finance/lib/use-finance-categories';
@@ -52,7 +51,6 @@ export function TransactionForm({ type, transaction = null, onSuccess }: Transac
   } = useStore();
   const { categories: allCategories, appearance } = useFinanceCategories();
   const financeTags = useStore((state) => state.financeTags);
-  const [categoryFormOpen, setCategoryFormOpen] = useState(false);
   const [tagFormOpen, setTagFormOpen] = useState(false);
   const categories = selectableFinanceCategories(
     allCategories,
@@ -206,16 +204,6 @@ export function TransactionForm({ type, transaction = null, onSuccess }: Transac
             );
           })}
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={() => setCategoryFormOpen(true)}>
-          {t('directories.addInline')}
-        </Button>
-        <FinanceCategoryFormModal
-          open={categoryFormOpen}
-          defaultType={type}
-          lockType
-          onOpenChange={setCategoryFormOpen}
-          onSaved={(created) => setCategory(created.key)}
-        />
       </div>
 
       <div className="space-y-2">

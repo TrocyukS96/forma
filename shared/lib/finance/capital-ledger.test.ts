@@ -3,6 +3,10 @@ import type { FinanceBooks } from '@/entities/finance/model/types';
 import { buildCapitalAnalytics } from './capital-analytics';
 import {
   archiveAccount,
+  archiveGoal,
+  createGoal,
+  deleteGoal,
+  updateGoal,
   createAccount,
   createCapitalMovement,
   createRegularTransaction,
@@ -19,7 +23,7 @@ import {
 } from './capital-ledger';
 import { goalProgress, suggestGoalDates } from './capital-goals';
 import { FinanceRuleError } from './finance-error';
-import { normalizePersistedFinanceState } from './finance-books';
+import { diffFinanceBooks, normalizePersistedFinanceState } from './finance-books';
 import type { ExchangeRatesMap } from '@/shared/lib/finance/nbrb-exchange-service';
 import { emptyRateSeries, type RateBook } from './historical-rates';
 
@@ -471,6 +475,7 @@ describe('capital ledger', () => {
     }).books;
     const monthGoal = {
       name: 'Ноябрь',
+      accountId: accountId(books, 'Депозит'),
       goalType: 'period_savings' as const,
       targetAmount: 100,
       currency: 'USD' as const,
@@ -548,6 +553,118 @@ describe('capital ledger', () => {
       idempotencyKey: 'g',
     }).books;
     expect(goalProgress(books.goals[0], books, frozenRates).current.amount).toBe(-120);
+  });
+
+  it('links a goal to an existing account and excludes other capital', () => {
+    let books = createAccount(emptyBooks(), {
+      name: 'Подушка', currency: 'USD', initialBalance: 300, purpose: 'CAPITAL', date: '2026-11-01',
+    }).books;
+    books = createAccount(books, {
+      name: 'Другой капитал', currency: 'USD', initialBalance: 800, purpose: 'CAPITAL', date: '2026-11-01',
+    }).books;
+    const linked = accountId(books, 'Подушка');
+    const input = {
+      name: 'Подушка', goalType: 'capital_target' as const, accountId: linked,
+      currency: 'USD' as const, targetAmount: 1000, startDate: '2026-11-01', endDate: '2027-11-01',
+    };
+    const created = createGoal(books, input);
+    books = created.books;
+    const rates = usdBook('2026-11-20');
+    expect(created.value.accountId).toBe(linked);
+    expect(goalProgress(created.value, books, rates).current.amount).toBe(300);
+    expect(buildCapitalAnalytics(books, 'USD', rates).total.amount).toBe(1100);
+
+    books = createTransfer(books, {
+      fromAccountId: accountId(books, 'Другой капитал'), toAccountId: linked,
+      debitAmount: 200, creditAmount: 200, date: '2026-11-05', idempotencyKey: 'allocate',
+    }).books;
+    expect(goalProgress(created.value, books, rates).current.amount).toBe(500);
+    expect(buildCapitalAnalytics(books, 'USD', rates).total.amount).toBe(1100);
+    expect(buildCapitalAnalytics(books, 'USD', rates).monthNet.amount).toBe(0);
+    const periodGoal = createGoal(books, { ...input, goalType: 'period_savings' });
+    expect(goalProgress(periodGoal.value, periodGoal.books, rates).current.amount).toBe(200);
+
+    books = createCapitalMovement(books, {
+      accountId: accountId(books, 'Другой капитал'), kind: 'deposit', amount: 100,
+      date: '2026-11-10', idempotencyKey: 'unrelated',
+    }).books;
+    expect(goalProgress(created.value, books, rates).current.amount).toBe(500);
+    books = createCapitalMovement(books, {
+      accountId: linked, kind: 'withdrawal', amount: 50, date: '2026-11-15', idempotencyKey: 'withdraw',
+    }).books;
+    expect(goalProgress(created.value, books, rates).current.amount).toBe(450);
+    expect(goalProgress({ ...created.value, currency: 'BYN' }, books, rateBookWithCurrent('2026-11-20')).current.amount).toBe(1440);
+    expect(goalProgress(periodGoal.value, books, rates).current.amount).toBe(150);
+  });
+
+  it('creates a zero-balance capital account atomically with a goal and preserves accounts when deleting goals', () => {
+    const input = {
+      name: 'Emergency fund', goalType: 'capital_target' as const, currency: 'USD' as const,
+      targetAmount: 1000, startDate: '2026-11-01', endDate: '2027-11-01',
+      newAccount: { name: 'Fund', currency: 'BYN' as const },
+    };
+    const original = emptyBooks();
+    expect(() => createGoal(original, { ...input, targetAmount: -1 })).toThrow('INVALID_AMOUNT');
+    expect(original.accounts).toHaveLength(0);
+    const result = createGoal(original, input);
+    expect(result.books.accounts).toHaveLength(1);
+    const account = result.books.accounts[0];
+    expect(account).toMatchObject({ name: 'Fund', purpose: 'CAPITAL', currency: 'BYN', balance: 0 });
+    expect(result.value.accountId).toBe(account.id);
+    expect(result.books.transactions).toHaveLength(0);
+    expect(goalProgress(result.value, result.books, usdBook(new Date().toISOString().slice(0, 10))).current.amount).toBe(0);
+    expect(result.books.purposeChanges).toHaveLength(1);
+    const diff = diffFinanceBooks(original, result.books);
+    expect(diff.accountsUpsert[0].id).toBe(result.value.accountId);
+    expect(diff.goalsUpsert[0].accountId).toBe(result.value.accountId);
+    expect(() => archiveAccount(result.books, account.id)).toThrow('GOAL_ACCOUNT_IN_USE');
+    expect(() => setAccountPurpose(result.books, account.id, 'REGULAR', '2026-12-01')).toThrow('GOAL_ACCOUNT_IN_USE');
+    const archived = archiveGoal(result.books, result.value.id).books;
+    expect(archiveAccount(archived, account.id).value.archivedAt).toBeTruthy();
+    const deleted = deleteGoal(result.books, result.value.id).books;
+    expect(deleted.accounts).toEqual(result.books.accounts);
+    expect(deleted.goals).toHaveLength(0);
+  });
+
+  it('requires an owned active capital account, leaves legacy goals unlinked and allows relinking', () => {
+    let books = createAccount(emptyBooks(), {
+      name: 'Other', currency: 'USD', purpose: 'REGULAR', date: '2026-11-01',
+    }).books;
+    books = createAccount(books, {
+      name: 'Savings', currency: 'USD', purpose: 'CAPITAL', initialBalance: 500, date: '2026-11-01',
+    }).books;
+    const input = {
+      name: 'Fund', goalType: 'capital_target' as const, currency: 'USD' as const,
+      targetAmount: 1000, startDate: '2026-11-01', endDate: '2027-11-01',
+    };
+    expect(() => createGoal(books, input)).toThrow('GOAL_ACCOUNT_REQUIRED');
+    expect(() => createGoal(books, { ...input, accountId: 'foreign' })).toThrow('ACCOUNT_NOT_FOUND');
+    expect(() => createGoal(books, { ...input, accountId: accountId(books, 'Other') })).toThrow('NOT_CAPITAL_ACCOUNT');
+    expect(() => createGoal(books, {
+      ...input, accountId: accountId(books, 'Savings'), newAccount: { name: 'new', currency: 'USD' },
+    })).toThrow('GOAL_ACCOUNT_REQUIRED');
+    const legacy = { ...input, id: 'legacy', accountId: null, archivedAt: null, celebratedAt: '2026-11-01', description: '' };
+    const persisted = normalizePersistedFinanceState({ financeCapitalGoals: [{ ...legacy, accountId: undefined }] });
+    expect(persisted.financeCapitalGoals[0].accountId).toBeNull();
+    books = { ...books, goals: [legacy] };
+    expect(goalProgress(legacy, books, usdBook('2026-11-20')).percent).toBeNull();
+    const updated = updateGoal(books, 'legacy', { ...input, accountId: accountId(books, 'Savings') });
+    expect(updated.value.celebratedAt).toBeNull();
+    expect(goalProgress(updated.value, updated.books, usdBook('2026-11-20')).current.amount).toBe(500);
+  });
+
+  it('values each capital account in the selected display currency without mutating its currency', () => {
+    const books = createAccount(emptyBooks(), {
+      name: 'USD fund', currency: 'USD', purpose: 'CAPITAL', initialBalance: 100, date: '2026-11-01',
+    }).books;
+    const id = books.accounts[0].id;
+    const rates = rateBookWithCurrent('2026-11-20');
+    expect(buildCapitalAnalytics(books, 'USD', rates).accountBalances[id].amount).toBe(100);
+    expect(buildCapitalAnalytics(books, 'BYN', rates).accountBalances[id].amount).toBe(320);
+    expect(buildCapitalAnalytics(books, 'RUB', rates).accountBalances[id].amount).toBe(8000);
+    expect(buildCapitalAnalytics(books, 'RUB', usdBook('2026-11-20')).accountBalances[id].amount).toBeNull();
+    expect(books.accounts[0].currency).toBe('USD');
+    expect(books.accounts[0].balance).toBe(100);
   });
 
   it('keeps months without operations and refuses to archive a non-zero capital account', () => {

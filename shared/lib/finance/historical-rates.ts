@@ -99,7 +99,7 @@ export function convertAmount(
   date: string,
   book: RateBook
 ): ValuedAmount {
-  if (from === to) {
+  if (from === to || decCmp(money(amount), '0.00') === 0) {
     return { amount: Number(money(amount)), approximate: false, rateDate: date };
   }
 

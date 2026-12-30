@@ -127,6 +127,7 @@ export async function loadFinanceBooks(db: Db, userId: string): Promise<FinanceB
       (row): FinanceCapitalGoal => ({
         id: row.id,
         name: row.name,
+        accountId: row.accountId,
         goalType: row.goalType as FinanceCapitalGoal['goalType'],
         targetAmount: asNumber(row.targetAmount),
         currency: row.currency as FinanceCurrency,
@@ -269,6 +270,7 @@ async function persistDiff(db: Db, userId: string, diff: BooksDiff): Promise<voi
     const data = {
       name: goal.name,
       goalType: goal.goalType,
+      accountId: goal.accountId,
       targetAmount: asDecimal(goal.targetAmount),
       currency: goal.currency,
       startDate: asDate(goal.startDate),
@@ -337,6 +339,7 @@ export function financeErrorStatus(error: unknown): { status: number; error: str
       'TAG_NOT_FOUND',
     ]);
     const conflict = new Set([
+      'GOAL_ACCOUNT_IN_USE',
       'CATEGORY_TITLE_TAKEN',
       'CATEGORY_ARCHIVED',
       'CATEGORY_PROTECTED',

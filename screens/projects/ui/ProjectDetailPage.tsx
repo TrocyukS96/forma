@@ -28,7 +28,7 @@ function isFileNote(content: string) {
 }
 
 function parseFileNote(content: string) {
-  const match = content.match(/^\[\[FILE:([^:]+):([^]]+)\]\](.*)$/s);
+  const match = content.match(/^\[\[FILE:([^:]+):([^\]]+)\]\]([\s\S]*)$/);
   if (!match) return null;
   return { name: match[1], type: match[2], dataUrl: match[3] };
 }

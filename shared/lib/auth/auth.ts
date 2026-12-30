@@ -1,7 +1,6 @@
 import { PrismaAdapter } from '@auth/prisma-adapter';
 import type { UserRole as PrismaUserRole } from '@prisma/client';
-import { CredentialsSignin } from '@auth/core/errors';
-import NextAuth from 'next-auth';
+import NextAuth, { CredentialsSignin } from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
 import Google from 'next-auth/providers/google';
 import Yandex from 'next-auth/providers/yandex';

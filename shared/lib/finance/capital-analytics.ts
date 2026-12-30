@@ -102,6 +102,7 @@ export interface CapitalAnalytics {
   history: CapitalHistoryRow[];
   motivation: CapitalMotivation;
   accountMonthChange: Record<string, ValuedAmount>;
+  accountBalances: Record<string, ValuedAmount>;
 }
 
 function signed(flow: SavingsFlow): number {
@@ -643,6 +644,7 @@ export function buildCapitalAnalytics(
     : [];
   const monthEndSamples = months.map((row) => row.closing);
   const accountMonthChange: Record<string, ValuedAmount> = {};
+  const accountBalances: Record<string, ValuedAmount> = {};
   const monthStart = previousDay(`${today.slice(0, 7)}-01`);
 
   for (const account of books.accounts) {
@@ -654,6 +656,7 @@ export function buildCapitalAnalytics(
       today,
       book
     );
+    accountBalances[account.id] = now;
     const thenBalance =
       purposeAt(account, books.purposeChanges, monthStart) === 'CAPITAL'
         ? Number(balanceAt(account, books.transactions, monthStart))
@@ -689,6 +692,7 @@ export function buildCapitalAnalytics(
     history: buildCapitalHistory(books, displayCurrency, book),
     motivation: motivationFrom(months, [...monthEndSamples, total]),
     accountMonthChange,
+    accountBalances,
   };
 }
 

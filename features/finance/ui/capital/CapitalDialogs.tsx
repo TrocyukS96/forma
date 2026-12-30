@@ -40,12 +40,14 @@ export function CapitalMovementDialog({
   open,
   mode,
   movement,
+  initialAccountId,
   onOpenChange,
   onTransfer,
 }: {
   open: boolean;
   mode: MovementMode;
   movement?: FinanceTransaction | null;
+  initialAccountId?: string;
   onOpenChange: (open: boolean) => void;
   onTransfer?: () => void;
 }) {
@@ -59,7 +61,7 @@ export function CapitalMovementDialog({
   const { financeAccounts, addCapitalMovement, updateCapitalMovement } = useStore();
   const accounts = financeAccounts.filter(isCapitalAccount);
   const keyRef = useRef(movement?.idempotencyKey ?? crypto.randomUUID());
-  const [accountId, setAccountId] = useState(movement?.accountId ?? accounts[0]?.id ?? '');
+  const [accountId, setAccountId] = useState(movement?.accountId ?? initialAccountId ?? accounts[0]?.id ?? '');
   const [amount, setAmount] = useState(movement ? String(movement.amount) : '');
   const [date, setDate] = useState(movement?.date ?? toLocalIsoDate());
   const [comment, setComment] = useState(movement?.description ?? '');
@@ -71,7 +73,7 @@ export function CapitalMovementDialog({
   useEffect(() => {
     if (!open) return;
     keyRef.current = movement?.idempotencyKey ?? crypto.randomUUID();
-    setAccountId(movement?.accountId ?? accounts[0]?.id ?? '');
+    setAccountId(movement?.accountId ?? initialAccountId ?? accounts[0]?.id ?? '');
     setAmount(movement ? String(movement.amount) : '');
     setDate(movement?.date ?? toLocalIsoDate());
     setComment(movement?.description ?? '');
@@ -79,7 +81,7 @@ export function CapitalMovementDialog({
     setDirection(movement?.type === 'capital_out' ? 'out' : 'in');
     setExpenseCategory(movement?.expenseCategory ?? 'none');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, movement, mode]);
+  }, [open, movement, mode, initialAccountId]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -215,9 +217,16 @@ export function CapitalGoalDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useTranslations('finance');
-  const { addCapitalGoal, updateCapitalGoal } = useStore();
+  const { financeAccounts, addCapitalGoal, updateCapitalGoal } = useStore();
+  const accounts = financeAccounts.filter(isCapitalAccount);
+  const [accountChoice, setAccountChoice] = useState('');
+  const [accountName, setAccountName] = useState('');
+  const [accountCurrency, setAccountCurrency] = useState<FinanceCurrency>('USD');
+  const selectedAccount = accounts.find((account) => account.id === accountChoice);
+  const creatingAccount = accountChoice === 'new';
+
   const [name, setName] = useState(goal?.name ?? '');
-  const [goalType, setGoalType] = useState<FinanceCapitalGoal['goalType']>(goal?.goalType ?? 'period_savings');
+  const [goalType, setGoalType] = useState<FinanceCapitalGoal['goalType']>(goal?.goalType ?? 'capital_target');
   const [amount, setAmount] = useState(goal ? String(goal.targetAmount) : '');
   const [currency, setCurrency] = useState<FinanceCurrency>(goal?.currency ?? 'USD');
   const [preset, setPreset] = useState<GoalPeriodPreset>('custom');
@@ -229,7 +238,10 @@ export function CapitalGoalDialog({
   useEffect(() => {
     if (!open) return;
     setName(goal?.name ?? '');
-    setGoalType(goal?.goalType ?? 'period_savings');
+    setAccountChoice(goal?.accountId ?? '');
+    setAccountName('');
+    setAccountCurrency(goal?.currency ?? 'USD');
+    setGoalType(goal?.goalType ?? 'capital_target');
     setAmount(goal ? String(goal.targetAmount) : '');
     setCurrency(goal?.currency ?? 'USD');
     setStartDate(goal?.startDate ?? toLocalIsoDate());
@@ -247,8 +259,12 @@ export function CapitalGoalDialog({
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (!selectedAccount && !creatingAccount) return;
     const input: GoalInput = {
       name,
+      ...(creatingAccount
+        ? { newAccount: { name: accountName.trim() || name, currency: accountCurrency } }
+        : { accountId: selectedAccount!.id }),
       goalType,
       targetAmount: Number(amount),
       currency,
@@ -281,6 +297,35 @@ export function CapitalGoalDialog({
             <Input value={name} onChange={(event) => setName(event.target.value)} required />
           </div>
           <div className="space-y-2">
+            <Label>{t('capital.goalAccount')}</Label>
+            <Select value={accountChoice} onValueChange={setAccountChoice}>
+              <SelectTrigger><SelectValue placeholder={t('capital.chooseGoalAccount')} /></SelectTrigger>
+              <SelectContent>
+                {accounts.map((account) => (
+                  <SelectItem key={account.id} value={account.id}>
+                    {account.name} ({account.currency})
+                  </SelectItem>
+                ))}
+                <SelectItem value="new">{t('capital.createGoalAccount')}</SelectItem>
+              </SelectContent>
+            </Select>
+            {creatingAccount && (
+              <div className="grid gap-2 rounded-lg border p-3">
+                <Label htmlFor="goal-account-name">{t('capital.goalAccountName')}</Label>
+                <Input id="goal-account-name" value={accountName} onChange={(event) => setAccountName(event.target.value)} placeholder={name || t('capital.goalName')} />
+                <Label>{t('capital.goalAccountCurrency')}</Label>
+                <Select value={accountCurrency} onValueChange={(value) => setAccountCurrency(value as FinanceCurrency)}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {FINANCE_CURRENCIES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">{t('capital.newGoalAccountHint')}</p>
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">{t('capital.goalAccountHint')}</p>
+          </div>
+          <div className="space-y-2">
             <Label>{t('capital.goalType')}</Label>
             <Select value={goalType} onValueChange={(value) => setGoalType(value as FinanceCapitalGoal['goalType'])}>
               <SelectTrigger><SelectValue /></SelectTrigger>
@@ -289,6 +334,7 @@ export function CapitalGoalDialog({
                 <SelectItem value="capital_target">{t('capital.goalTypes.capital_target')}</SelectItem>
               </SelectContent>
             </Select>
+            <p className="text-xs text-muted-foreground">{t(`capital.goalTypeHints.${goalType}`)}</p>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
@@ -332,7 +378,7 @@ export function CapitalGoalDialog({
             <Label>{t('description')}</Label>
             <Textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={2} />
           </div>
-          <Button type="submit" className="w-full" loading={loading}>{t('saveAccount')}</Button>
+          <Button type="submit" className="w-full" loading={loading} disabled={!selectedAccount && !creatingAccount}>{t('saveAccount')}</Button>
         </form>
       </DialogContent>
     </Dialog>

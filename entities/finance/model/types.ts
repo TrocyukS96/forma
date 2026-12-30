@@ -125,6 +125,8 @@ export interface FinanceAccountPurposeChange {
 
 export interface FinanceCapitalGoal {
   id: string;
+  /** Null only for goals created before account linking was introduced. */
+  accountId: string | null;
   name: string;
   goalType: CapitalGoalType;
   targetAmount: number;

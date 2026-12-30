@@ -7,7 +7,6 @@ import { accountBalanceOn } from './capital-analytics';
 import { purposeAt } from './capital-ledger';
 import { money } from './decimal';
 import {
-  addValued,
   convertAmount,
   zeroValued,
   type RateBook,
@@ -108,28 +107,13 @@ export function goalProgress(
   if (!account) {
     // Never attribute the whole capital to an old unlinked goal.
     current = { amount: null, approximate: false, rateDate: null };
-  } else if (asOf >= goal.startDate) {
-    if (goal.goalType === 'capital_target') {
-      if (purposeAt(account, books.purposeChanges, asOf) === 'CAPITAL') {
-        const balance = accountBalanceOn(account, books, asOf);
-        current = convertAmount(balance, account.currency, goal.currency, asOf, book);
-      }
-    } else {
-      // Net money allocated to this account (not the user's entire capital).
-      // Internal transfers affect the individual account, but not aggregate savings.
-      for (const transaction of books.transactions) {
-        if (transaction.accountId !== account.id ||
-            transaction.date < goal.startDate || transaction.date > asOf) continue;
-        const sign = transaction.capitalFlow === 'contribution' ? 1
-          : transaction.capitalFlow === 'withdrawal' ? -1
-          : transaction.capitalFlow === 'internal' && transaction.transferLeg === 'credit' ? 1
-          : transaction.capitalFlow === 'internal' && transaction.transferLeg === 'debit' ? -1
-          : 0;
-        if (!sign) continue;
-        const converted = convertAmount(transaction.amount, account.currency, goal.currency, transaction.date, book);
-        current = addValued(current, converted, sign);
-      }
-    }
+  } else if (asOf >= goal.startDate && purposeAt(account, books.purposeChanges, asOf) === 'CAPITAL') {
+    // Both goal types track the full balance of the designated account. The
+    // period is the goal's timeline, not a filter on when the money was saved.
+    // Use the same ledger balance as the capital accounts tab and freeze it at
+    // the goal's deadline, rather than counting only new contributions.
+    const balance = accountBalanceOn(account, books, asOf);
+    current = convertAmount(balance, account.currency, goal.currency, asOf, book);
   }
 
   const target = goal.targetAmount;

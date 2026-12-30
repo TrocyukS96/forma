@@ -1477,7 +1477,7 @@
       "goalAccountHint": "Progress uses only the selected account. Deposit or transfer money into it.",
       "goalAccountMissing": "No account linked. Select one to calculate progress.",
       "goalCurrent": "Saved",
-      "goalTypeHints": {"capital_target": "Actual balance of the selected account, including previous savings.", "period_savings": "Net deposits and transfers into the selected account during the period, less withdrawals and outgoing transfers."},
+      "goalTypeHints": {"capital_target": "Actual balance of the selected account, including previous savings.", "period_savings": "Reach the required balance in the selected account by the deadline. Existing savings count toward the goal."},
       "goalName": "Name",
       "goalType": "Goal type",
       "goalTarget": "Target",
@@ -1561,7 +1561,7 @@
         "all": "All time"
       },
       "goalTypes": {
-        "period_savings": "Save over a period",
+        "period_savings": "Save by a deadline",
         "capital_target": "Reach a capital amount"
       },
       "presets": {

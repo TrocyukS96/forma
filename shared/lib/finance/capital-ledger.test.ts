@@ -465,6 +465,42 @@ describe('capital ledger', () => {
     expect(approximate.total.amount).toBe(339);
   });
 
+  it('counts the balance already saved before a period goal starts (400 + 30 BYN)', () => {
+    let books = createAccount(emptyBooks(), {
+      name: 'Финансовая подушка', currency: 'BYN', initialBalance: 350, purpose: 'CAPITAL', date: '2026-12-01',
+    }).books;
+    const accountId = books.accounts[0].id;
+    books = createCapitalMovement(books, {
+      accountId, kind: 'deposit', amount: 50, date: '2026-12-28', idempotencyKey: 'before-goal',
+    }).books;
+    const input = {
+      name: 'Подушка на три месяца', goalType: 'period_savings' as const, accountId,
+      currency: 'BYN' as const, targetAmount: 12000,
+      startDate: '2026-12-29', endDate: '2027-12-31',
+    };
+    const created = createGoal(books, input);
+    books = createCapitalMovement(created.books, {
+      accountId, kind: 'deposit', amount: 30, date: '2026-12-30', idempotencyKey: 'after-goal',
+    }).books;
+    const rates = rateBookWithCurrent('2026-12-30');
+    const progress = goalProgress(created.value, books, rates);
+    expect(progress.current.amount).toBe(430);
+    expect(progress.current.amount).toBe(buildCapitalAnalytics(books, 'BYN', rates).accountBalances[accountId].amount);
+    expect(progress.percent).toBeCloseTo(430 / 12000 * 100);
+    expect(progress.remaining).toBe(11570);
+    expect(progress.recommendedMonthly).toBe(890);
+    expect(goalProgress({ ...created.value, currency: 'USD' }, books, rates).current.amount).toBe(134.38);
+
+    // The goal follows the actual balance, including yield and outgoing transactions.
+    books = createCapitalMovement(books, {
+      accountId, kind: 'interest', amount: 10, date: '2026-12-30', idempotencyKey: 'interest',
+    }).books;
+    books = createCapitalMovement(books, {
+      accountId, kind: 'withdrawal', amount: 20, date: '2026-12-30', idempotencyKey: 'withdrawal',
+    }).books;
+    expect(goalProgress(created.value, books, rates).current.amount).toBe(420);
+  });
+
   it('tracks several goals, withdrawals, overfill, and a frozen result', () => {
     let books = createAccount(emptyBooks(), {
       name: 'Депозит',
@@ -477,7 +513,7 @@ describe('capital ledger', () => {
       name: 'Ноябрь',
       accountId: accountId(books, 'Депозит'),
       goalType: 'period_savings' as const,
-      targetAmount: 100,
+      targetAmount: 1000,
       currency: 'USD' as const,
       startDate: '2026-11-01',
       endDate: '2026-11-30',
@@ -516,9 +552,9 @@ describe('capital ledger', () => {
     });
     books = deposit.books;
     const rates = usdBook('2026-11-20');
-    expect(goalProgress(books.goals[0], books, rates).percent).toBe(125);
+    expect(goalProgress(books.goals[0], books, rates).percent).toBe(112.5);
     expect(goalProgress(books.goals[0], books, rates).barPercent).toBe(100);
-    expect(goalProgress(books.goals[1], books, rates).current.amount).toBe(125);
+    expect(goalProgress(books.goals[1], books, rates).current.amount).toBe(1125);
     expect(goalProgress(books.goals[2], books, rates).current.amount).toBe(1125);
 
     books = createCapitalMovement(books, {
@@ -528,8 +564,8 @@ describe('capital ledger', () => {
       date: '2026-11-12',
       idempotencyKey: 'back',
     }).books;
-    expect(goalProgress(books.goals[0], books, rates).current.amount).toBe(-75);
-    expect(goalProgress(books.goals[0], books, rates).barPercent).toBe(0);
+    expect(goalProgress(books.goals[0], books, rates).current.amount).toBe(925);
+    expect(goalProgress(books.goals[0], books, rates).barPercent).toBe(92.5);
 
     const frozenRates = usdBook('2026-12-20');
     const beforeLater = goalProgress(books.goals[0], books, frozenRates).current.amount;
@@ -552,7 +588,7 @@ describe('capital ledger', () => {
       source: 'gift',
       idempotencyKey: 'g',
     }).books;
-    expect(goalProgress(books.goals[0], books, frozenRates).current.amount).toBe(-120);
+    expect(goalProgress(books.goals[0], books, frozenRates).current.amount).toBe(880);
   });
 
   it('links a goal to an existing account and excludes other capital', () => {
@@ -582,7 +618,7 @@ describe('capital ledger', () => {
     expect(buildCapitalAnalytics(books, 'USD', rates).total.amount).toBe(1100);
     expect(buildCapitalAnalytics(books, 'USD', rates).monthNet.amount).toBe(0);
     const periodGoal = createGoal(books, { ...input, goalType: 'period_savings' });
-    expect(goalProgress(periodGoal.value, periodGoal.books, rates).current.amount).toBe(200);
+    expect(goalProgress(periodGoal.value, periodGoal.books, rates).current.amount).toBe(500);
 
     books = createCapitalMovement(books, {
       accountId: accountId(books, 'Другой капитал'), kind: 'deposit', amount: 100,
@@ -594,7 +630,7 @@ describe('capital ledger', () => {
     }).books;
     expect(goalProgress(created.value, books, rates).current.amount).toBe(450);
     expect(goalProgress({ ...created.value, currency: 'BYN' }, books, rateBookWithCurrent('2026-11-20')).current.amount).toBe(1440);
-    expect(goalProgress(periodGoal.value, books, rates).current.amount).toBe(150);
+    expect(goalProgress(periodGoal.value, books, rates).current.amount).toBe(450);
   });
 
   it('creates a zero-balance capital account atomically with a goal and preserves accounts when deleting goals', () => {

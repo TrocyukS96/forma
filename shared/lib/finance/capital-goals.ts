@@ -3,7 +3,8 @@ import type {
   FinanceCapitalGoal,
   GoalPeriodPreset,
 } from '@/entities/finance/model/types';
-import { listCapitalFlows, capitalValueAt } from './capital-analytics';
+import { accountBalanceOn } from './capital-analytics';
+import { purposeAt } from './capital-ledger';
 import { money } from './decimal';
 import {
   addValued,
@@ -103,27 +104,31 @@ export function goalProgress(
   const asOf = frozen ? goal.endDate : today;
   let current: ValuedAmount = zeroValued();
 
-  if (goal.goalType === 'capital_target') {
-    current = capitalValueAt(books, asOf, goal.currency, book);
-  } else if (today >= goal.startDate) {
-    const flows = listCapitalFlows(books).filter(
-      (flow) =>
-        (flow.kind === 'contribution' || flow.kind === 'withdrawal') &&
-        flow.date >= goal.startDate &&
-        flow.date <= goal.endDate &&
-        flow.date <= today
-    );
-    current = zeroValued();
-    for (const flow of flows) {
-      const converted = convertAmount(flow.amount, flow.currency, goal.currency, flow.date, book);
-      if (converted.amount == null) {
-        current = { amount: null, approximate: current.approximate, rateDate: null };
-        break;
+  const account = books.accounts.find((item) => item.id === goal.accountId);
+  if (!account) {
+    // Never attribute the whole capital to an old unlinked goal.
+    current = { amount: null, approximate: false, rateDate: null };
+  } else if (asOf >= goal.startDate) {
+    if (goal.goalType === 'capital_target') {
+      if (purposeAt(account, books.purposeChanges, asOf) === 'CAPITAL') {
+        const balance = accountBalanceOn(account, books, asOf);
+        current = convertAmount(balance, account.currency, goal.currency, asOf, book);
       }
-      current = addValued(current, {
-        ...converted,
-        amount: converted.amount * flow.sign,
-      });
+    } else {
+      // Net money allocated to this account (not the user's entire capital).
+      // Internal transfers affect the individual account, but not aggregate savings.
+      for (const transaction of books.transactions) {
+        if (transaction.accountId !== account.id ||
+            transaction.date < goal.startDate || transaction.date > asOf) continue;
+        const sign = transaction.capitalFlow === 'contribution' ? 1
+          : transaction.capitalFlow === 'withdrawal' ? -1
+          : transaction.capitalFlow === 'internal' && transaction.transferLeg === 'credit' ? 1
+          : transaction.capitalFlow === 'internal' && transaction.transferLeg === 'debit' ? -1
+          : 0;
+        if (!sign) continue;
+        const converted = convertAmount(transaction.amount, account.currency, goal.currency, transaction.date, book);
+        current = addValued(current, converted, sign);
+      }
     }
   }
 

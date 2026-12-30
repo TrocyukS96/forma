@@ -21,10 +21,11 @@ import { toast } from 'react-toastify';
 interface TransferDialogProps {
   open: boolean;
   transfer?: FinanceTransfer | null;
+  initialToAccountId?: string;
   onOpenChange: (open: boolean) => void;
 }
 
-export function TransferDialog({ open, transfer = null, onOpenChange }: TransferDialogProps) {
+export function TransferDialog({ open, transfer = null, initialToAccountId, onOpenChange }: TransferDialogProps) {
   const t = useTranslations('finance');
   const { rates } = useExchangeRates();
   const { financeAccounts, addFinanceTransfer, updateFinanceTransfer } = useStore();
@@ -44,8 +45,11 @@ export function TransferDialog({ open, transfer = null, onOpenChange }: Transfer
   useEffect(() => {
     if (!open) return;
     keyRef.current = transfer?.idempotencyKey ?? crypto.randomUUID();
-    setFromId(transfer?.fromAccountId ?? accounts[0]?.id ?? '');
-    setToId(transfer?.toAccountId ?? accounts.find((account) => account.id !== (transfer?.fromAccountId ?? accounts[0]?.id))?.id ?? '');
+    const fromAccountId = transfer?.fromAccountId ??
+      accounts.find((account) => account.id !== initialToAccountId && account.purpose !== 'CAPITAL')?.id ??
+      accounts.find((account) => account.id !== initialToAccountId)?.id ?? '';
+    setFromId(fromAccountId);
+    setToId(transfer?.toAccountId ?? initialToAccountId ?? accounts.find((account) => account.id !== fromAccountId)?.id ?? '');
     setDebit(transfer ? String(transfer.debitAmount) : '');
     setCredit(transfer ? String(transfer.creditAmount) : '');
     setRate(transfer?.exchangeRate ? String(transfer.exchangeRate) : '');
@@ -55,7 +59,7 @@ export function TransferDialog({ open, transfer = null, onOpenChange }: Transfer
     setCreditTouched(Boolean(transfer));
     // Accounts are read when the dialog opens. Including the array would reset the form on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, transfer]);
+  }, [open, transfer, initialToAccountId]);
 
   const from = accounts.find((account) => account.id === fromId) ?? null;
   const to = accounts.find((account) => account.id === toId) ?? null;

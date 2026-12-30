@@ -39,7 +39,7 @@ function todayIso(): string {
 export function CapitalTab({
   onOpenTransfer,
 }: {
-  onOpenTransfer: (transfer?: FinanceTransfer | null) => void;
+  onOpenTransfer: (transfer?: FinanceTransfer | null, targetAccountId?: string) => void;
 }) {
   const t = useTranslations('finance');
   const tCommon = useTranslations('common');
@@ -90,7 +90,7 @@ export function CapitalTab({
     [books, displayCurrency, rateBook, range]
   );
   const capitalAccounts = financeAccounts.filter(isCapitalAccount);
-  const [movement, setMovement] = useState<{ mode: MovementMode; transaction: FinanceTransaction | null } | null>(null);
+  const [movement, setMovement] = useState<{ mode: MovementMode; transaction: FinanceTransaction | null; accountId?: string } | null>(null);
   const [goalOpen, setGoalOpen] = useState<string | null | false>(false);
   const [focusedAccountId, setFocusedAccountId] = useState<string>('all');
   const [kind, setKind] = useState('all');
@@ -219,6 +219,7 @@ export function CapitalTab({
           <div className="grid gap-3 lg:grid-cols-2">
             {activeGoals.map((goal) => {
               const progress = goalProgress(goal, books, rateBook);
+              const account = capitalAccounts.find((item) => item.id === goal.accountId);
               return (
                 <Card key={goal.id}>
                   <CardContent className="space-y-3 p-4">
@@ -250,8 +251,26 @@ export function CapitalTab({
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </div>
+                    {account ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                        <span>{t('capital.goalAccount')}: <strong>{account.name} ({account.currency})</strong></span>
+                        <div className="flex flex-wrap gap-2">
+                          <Button size="sm" variant="outline" onClick={() => onOpenTransfer(null, account.id)}>
+                            {t('capital.transfer')}
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => setMovement({ mode: 'deposit', transaction: null, accountId: account.id })}>
+                            {t('capital.modes.deposit')}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                        <span className="text-muted-foreground">{t('capital.goalAccountMissing')}</span>
+                        <Button size="sm" variant="outline" onClick={() => setGoalOpen(goal.id)}>{t('capital.chooseGoalAccount')}</Button>
+                      </div>
+                    )}
                     <p className="text-sm">
-                      {t('capital.goalTarget')}: {formatMoney(goal.targetAmount, goal.currency)}
+                      {t('capital.goalCurrent')}: <ValuedText value={progress.current} currency={goal.currency} /> / {formatMoney(goal.targetAmount, goal.currency)}
                     </p>
                     <div className="h-2 overflow-hidden rounded-full bg-muted">
                       <div className="h-full bg-emerald-500" style={{ width: `${progress.barPercent}%` }} />
@@ -319,6 +338,7 @@ export function CapitalTab({
             {capitalAccounts.map((account) => {
               const Icon = accountIcon(account.icon);
               const delta = analytics.accountMonthChange[account.id];
+              const balance = analytics.accountBalances[account.id];
               return (
                 <div
                   key={account.id}
@@ -338,8 +358,8 @@ export function CapitalTab({
                     </span>
                   </span>
                   <span className="text-right">
-                    <span className="block font-medium tabular-nums">{formatMoney(account.balance, account.currency)}</span>
-                    <span className="text-xs text-muted-foreground">{account.currency}</span>
+                    <span className="block font-medium tabular-nums">{balance ? <ValuedText value={balance} currency={displayCurrency} /> : '—'}</span>
+                    <span className="text-xs text-muted-foreground">{displayCurrency}</span>
                   </span>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -511,6 +531,7 @@ export function CapitalTab({
           open
           mode={movement.mode}
           movement={movement.transaction}
+          initialAccountId={movement.accountId}
           onOpenChange={(open) => !open && setMovement(null)}
           onTransfer={() => {
             setMovement(null);

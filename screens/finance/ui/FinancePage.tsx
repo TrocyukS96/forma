@@ -102,6 +102,7 @@ export function FinancePage({ initialBooks = null, initialCategories = null, ini
   const [tab, setTab] = useState<'overview' | 'capital' | 'directories'>('overview');
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [transfer, setTransfer] = useState<FinanceTransfer | null | false>(false);
+  const [transferTargetId, setTransferTargetId] = useState<string | undefined>();
 
   const regularAccounts = useMemo(
     () => financeAccounts.filter((account) => isRegularAccount(account)),
@@ -292,7 +293,7 @@ export function FinancePage({ initialBooks = null, initialCategories = null, ini
             <Wallet size={18} />
             {t('newAccount')}
           </Button>
-          <Button variant="outline" onClick={() => setTransfer(null)}>
+          <Button variant="outline" onClick={() => { setTransferTargetId(undefined); setTransfer(null); }}>
             <ArrowLeftRight size={18} />
             {t('capital.transfer')}
           </Button>
@@ -324,7 +325,7 @@ export function FinancePage({ initialBooks = null, initialCategories = null, ini
       {tab === 'directories' ? (
         <FinanceDirectoriesPanel />
       ) : tab === 'capital' ? (
-        <CapitalTab onOpenTransfer={(next) => setTransfer(next ?? null)} />
+        <CapitalTab onOpenTransfer={(next, targetId) => { setTransferTargetId(targetId); setTransfer(next ?? null); }} />
       ) : regularAccounts.length === 0 ? (
         <EmptyState title={t('noAccounts')} description={t('noAccountsDescription')}>
           <Button onClick={() => openAccountForm()} className="mt-2">
@@ -622,8 +623,9 @@ export function FinancePage({ initialBooks = null, initialCategories = null, ini
       <TransferDialog
         open={transfer !== false}
         transfer={transfer || null}
+        initialToAccountId={transferTargetId}
         onOpenChange={(open) => {
-          if (!open) setTransfer(false);
+          if (!open) { setTransfer(false); setTransferTargetId(undefined); }
         }}
       />
     </div>

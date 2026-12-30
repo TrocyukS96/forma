@@ -54,12 +54,14 @@ export interface CapitalMovementInput {
 export interface GoalInput {
   name: string;
   goalType: FinanceCapitalGoal['goalType'];
+  accountId?: string;
+  /** Created in the same ledger command and DB transaction as the goal. */
+  newAccount?: { name: string; currency: FinanceCurrency };
   targetAmount: number;
   currency: FinanceCurrency;
   startDate: string;
   endDate: string;
   description?: string;
-  id?: string;
 }
 
 export function emptyFinanceBooks(): FinanceBooks {
@@ -329,6 +331,7 @@ function withPurpose(
   const account = requireAnyAccount(books, accountId);
   if (account.archivedAt) fail('ACCOUNT_NOT_FOUND');
   if (account.purpose === purpose) return books;
+  if (purpose !== 'CAPITAL') assertAccountNotUsedByGoal(books, accountId);
 
   const effectiveDate = assertDate(date);
   const balance = balanceAt(account, books.transactions, effectiveDate);
@@ -494,6 +497,7 @@ export function setDefaultAccount(
 
 export function archiveAccount(books: FinanceBooks, accountId: string): LedgerResult<FinanceAccount> {
   const account = requireAccount(books, accountId);
+  assertAccountNotUsedByGoal(books, accountId);
   const balance = balanceAt(account, books.transactions);
   if (decCmp(balance, '0.00') !== 0) fail('ARCHIVE_NONZERO');
 
@@ -919,9 +923,32 @@ export function updateRegularTransaction(
   return commit(books, { ...books, transactions: nextTransactions }, transaction);
 }
 
+function assertAccountNotUsedByGoal(books: FinanceBooks, accountId: string) {
+  if (books.goals.some((goal) => goal.accountId === accountId && !goal.archivedAt)) {
+    fail('GOAL_ACCOUNT_IN_USE');
+  }
+}
+
+function resolveGoalAccount(books: FinanceBooks, input: GoalInput) {
+  if (Boolean(input.accountId) === Boolean(input.newAccount)) fail('GOAL_ACCOUNT_REQUIRED');
+  if (input.newAccount) {
+    const created = createAccount(books, {
+      name: input.newAccount.name,
+      currency: input.newAccount.currency,
+      purpose: 'CAPITAL',
+      initialBalance: 0,
+    });
+    return { books: created.books, accountId: created.value.id };
+  }
+  const account = requireAccount(books, input.accountId!);
+  if (!isCapitalAccount(account)) fail('NOT_CAPITAL_ACCOUNT');
+  return { books, accountId: account.id };
+}
+
 export function createGoal(books: FinanceBooks, input: GoalInput): LedgerResult<FinanceCapitalGoal> {
-  const goal = normalizeGoal(input, input.id ?? createFinanceId(), stamp());
-  return commit(books, { ...books, goals: [...books.goals, goal] }, goal);
+  const linked = resolveGoalAccount(books, input);
+  const goal = normalizeGoal(input, linked.accountId, createFinanceId(), stamp());
+  return commit(books, { ...linked.books, goals: [...linked.books.goals, goal] }, goal);
 }
 
 export function updateGoal(
@@ -931,11 +958,12 @@ export function updateGoal(
 ): LedgerResult<FinanceCapitalGoal> {
   const current = books.goals.find((goal) => goal.id === goalId);
   if (!current) fail('GOAL_NOT_FOUND');
-  const goal = normalizeGoal(input, current.id, current.createdAt ?? stamp());
+  const linked = resolveGoalAccount(books, input);
+  const goal = normalizeGoal(input, linked.accountId, current.id, current.createdAt ?? stamp());
   goal.archivedAt = current.archivedAt;
-  goal.celebratedAt = current.celebratedAt;
-  const next = books.goals.map((item) => (item.id === goalId ? goal : item));
-  return commit(books, { ...books, goals: next }, goal);
+  goal.celebratedAt = current.accountId === goal.accountId ? current.celebratedAt : null;
+  const next = linked.books.goals.map((item) => (item.id === goalId ? goal : item));
+  return commit(books, { ...linked.books, goals: next }, goal);
 }
 
 export function archiveGoal(books: FinanceBooks, goalId: string): LedgerResult<FinanceCapitalGoal> {
@@ -970,7 +998,7 @@ export function celebrateGoal(books: FinanceBooks, goalId: string): LedgerResult
   );
 }
 
-function normalizeGoal(input: GoalInput, id: string, createdAt: string): FinanceCapitalGoal {
+function normalizeGoal(input: GoalInput, accountId: string, id: string, createdAt: string): FinanceCapitalGoal {
   const name = input.name?.trim() ?? '';
   if (!name) fail('GOAL_NAME_REQUIRED');
   if (input.goalType !== 'period_savings' && input.goalType !== 'capital_target') {
@@ -981,6 +1009,7 @@ function normalizeGoal(input: GoalInput, id: string, createdAt: string): Finance
   if (startDate > endDate) fail('GOAL_DATES');
   return {
     id,
+    accountId,
     name,
     goalType: input.goalType,
     targetAmount: asNumber(positiveMoney(input.targetAmount)),

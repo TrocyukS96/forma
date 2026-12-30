@@ -162,7 +162,7 @@ export function normalizeBooks(raw: Partial<FinanceBooks> | null | undefined): F
     transactions: (raw?.transactions ?? []).map((transaction) => normalizeTransaction(transaction)),
     transfers: raw?.transfers ?? [],
     purposeChanges: raw?.purposeChanges ?? [],
-    goals: raw?.goals ?? [],
+    goals: (raw?.goals ?? []).map((goal) => ({ ...goal, accountId: goal.accountId ?? null })),
   };
 }
 
@@ -202,7 +202,7 @@ export function normalizePersistedFinanceState(
       ? (state.financePurposeChanges as FinanceAccountPurposeChange[])
       : [],
     financeCapitalGoals: Array.isArray(state.financeCapitalGoals)
-      ? (state.financeCapitalGoals as FinanceCapitalGoal[])
+      ? (state.financeCapitalGoals as FinanceCapitalGoal[]).map((goal) => ({ ...goal, accountId: goal.accountId ?? null }))
       : [],
     financeCategories: normalizeStoredCategories(state.financeCategories),
     financeCategoryOwnerId:

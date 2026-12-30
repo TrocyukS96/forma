@@ -527,6 +527,7 @@ model FinanceAccount {
   purposeChanges FinanceAccountPurposeChange[]
   transfersFrom  FinanceTransfer[]          @relation("TransferFromAccount")
   transfersTo    FinanceTransfer[]          @relation("TransferToAccount")
+  capitalGoals   FinanceCapitalGoal[]
 
   @@index([userId])
   @@index([userId, purpose])
@@ -605,6 +606,7 @@ model FinanceAccountPurposeChange {
 model FinanceCapitalGoal {
   id            String    @id @default(cuid())
   userId        String
+  accountId     String?
   name          String
   goalType      String
   targetAmount  Decimal   @db.Decimal(14, 2)
@@ -618,7 +620,10 @@ model FinanceCapitalGoal {
   updatedAt     DateTime  @updatedAt
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  account       FinanceAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+
   @@index([userId])
+  @@index([accountId])
 }
 
 model FinanceCategory {
